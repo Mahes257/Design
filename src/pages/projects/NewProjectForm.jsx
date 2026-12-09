@@ -419,12 +419,12 @@ export default function NewProjectForm({ project = null } = {}) {
     attachmentFiles: values.attachments.map(({ category, name, size }) => ({ category, name, size })),
   });
 
-  /** Milestone rows for the store. The first enabled stage enters progress. */
+  /** Milestone rows for the store. The first enabled stage enters the workflow. */
   const milestoneRows = (values = form, status = 'Draft') =>
     values.milestones.map((row, index) => {
       const entered =
         status !== 'Draft' && index === 0 && row.status === 'Planned'
-          ? { status: 'On Track', progress: Math.max(Number(row.progress) || 0, 10) }
+          ? { status: 'On Track' }
           : {};
       return {
         id: row.id || '',
@@ -657,8 +657,6 @@ export default function NewProjectForm({ project = null } = {}) {
         owner: form.manager,
         plannedStart: form.start || TODAY,
         planned: form.target || addDays(TODAY, 30),
-        actual: '',
-        progress: 0,
         status: 'Planned',
       });
       return;
@@ -698,8 +696,9 @@ export default function NewProjectForm({ project = null } = {}) {
       owner: draft.owner || form.manager,
       plannedStart: draft.plannedStart || draft.planned,
       planned: draft.planned,
-      actual: draft.actual || '',
-      progress: draft.status === 'Completed' ? 100 : Number(draft.progress) || 0,
+      // Existing records keep their stored actual date and progress; new rows do not set them.
+      ...(draft.actual ? { actual: draft.actual } : {}),
+      ...(draft.progress !== undefined ? { progress: draft.progress } : {}),
       status: draft.status || 'Planned',
       mandatory: false,
     };
@@ -759,8 +758,6 @@ export default function NewProjectForm({ project = null } = {}) {
           owner: previous.manager,
           plannedStart: previous.start || TODAY,
           planned: addDays(previous.start || TODAY, 14),
-          actual: '',
-          progress: 0,
           status: 'Planned',
           mandatory: false,
         },
@@ -1738,26 +1735,6 @@ export default function NewProjectForm({ project = null } = {}) {
               value={milestoneDialog.planned}
               onChange={(event) =>
                 setMilestoneDialog((previous) => ({ ...previous, planned: event.target.value }))
-              }
-            />
-            <Input
-              id="np-milestone-actual"
-              label="Actual Completion Date"
-              type="date"
-              value={milestoneDialog.actual}
-              onChange={(event) =>
-                setMilestoneDialog((previous) => ({ ...previous, actual: event.target.value }))
-              }
-            />
-            <Input
-              id="np-milestone-progress"
-              label="Progress (%) "
-              type="number"
-              min="0"
-              max="100"
-              value={milestoneDialog.progress}
-              onChange={(event) =>
-                setMilestoneDialog((previous) => ({ ...previous, progress: event.target.value }))
               }
             />
           </div>
