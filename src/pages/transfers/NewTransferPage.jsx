@@ -21,6 +21,9 @@ import {
   Select,
   Textarea,
 } from '../../components/common';
+import DraftStatusBar from '../../components/drafts/DraftStatusBar';
+import useAutoSaveDraft from '../../hooks/useAutoSaveDraft';
+import CollapsibleFormSection, { useRevealInvalidField } from '../../components/common/CollapsibleFormSection';
 import ManageColumns from '../../components/common/ManageColumns';
 import useTableColumnVisibility from '../../hooks/useTableColumnVisibility';
 import { DASHBOARD, MODULES } from '../../config/navigation';
@@ -239,6 +242,32 @@ export default function NewTransferPage() {
   const [validation, setValidation] = useState(existing?.validation || null);
   const [created, setCreated] = useState(false);
   const [errors, setErrors] = useState([]);
+  const [draftBlank] = useState(() => ({ sourceType, transferDate, priority, initiatedBy, destinations }));
+  const draft = useAutoSaveDraft({
+    moduleKey: 'design-release',
+    formKey: 'transfer-create',
+    route: '/transfers/new',
+    title: 'Transfer draft',
+    data: { sourceType, sourceId, projectId, transferDate, priority, initiatedBy, notes, destinations, technicalNotes, referenceText },
+    enabled: !existing,
+    onRestore: (saved) => {
+      if (saved.form) setForm((previous) => ({ ...previous, ...saved.form }));
+      if (saved.sourceType) setSourceType(saved.sourceType);
+      if (saved.sourceId !== undefined) setSourceId(saved.sourceId);
+      if (saved.projectId !== undefined) setProjectId(saved.projectId);
+      if (saved.transferDate) setTransferDate(saved.transferDate);
+      if (saved.priority) setPriority(saved.priority);
+      if (saved.initiatedBy) setInitiatedBy(saved.initiatedBy);
+      if (saved.notes !== undefined) setNotes(saved.notes);
+      if (Array.isArray(saved.destinations)) setDestinations(saved.destinations);
+      if (saved.technicalNotes !== undefined) setTechnicalNotes(saved.technicalNotes);
+      if (saved.referenceText !== undefined) setReferenceText(saved.referenceText);
+    },
+    onReset: () => {
+      setSourceType(draftBlank.sourceType); setSourceId(""); setProjectId(""); setTransferDate(draftBlank.transferDate); setPriority(draftBlank.priority); setInitiatedBy(draftBlank.initiatedBy); setNotes(""); setDestinations(draftBlank.destinations); setTechnicalNotes(""); setReferenceText(""); setExtraFiles([]); setValidation(null); setErrors([]);
+    },
+  });
+  useRevealInvalidField(errors);
 
   const source = findSource(sourceId) || sourceFor({ sourceId }) || null;
   const typeSources = useMemo(
@@ -368,6 +397,7 @@ export default function NewTransferPage() {
       return;
     }
     saveTransfer(recordFor('Ready for Transfer'));
+    draft.clearDraft();
     setCreated(true);
     showToast('Transfer created and ready for destination handover.');
     window.setTimeout(() => navigate(`/transfers/${transferIdValue}`), 350);
@@ -436,7 +466,9 @@ export default function NewTransferPage() {
           </div>
         )}
 
-        <Card title="General information" subtitle="Transfer ownership and internal priority">
+<DraftStatusBar draft={draft} label="Transfer" />
+
+        <CollapsibleFormSection icon={FileText} title="General information" description="Transfer ownership and internal priority">
           <div className="form-grid transfers-form-grid">
             <FieldReadonly label="Transfer ID (auto-generated)">{transferIdValue}</FieldReadonly>
             <FieldReadonly label="Project">{projectId ? projectLabel(projectId) : 'Select a released source deliverable'}</FieldReadonly>
@@ -448,9 +480,9 @@ export default function NewTransferPage() {
               <textarea id="transfer-notes" className="form-input" rows={3} value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Scope of handover, special instructions, destination expectations." />
             </div>
           </div>
-        </Card>
+        </CollapsibleFormSection>
 
-        <Card title="Source deliverable" subtitle="Approved and released revisions only">
+        <CollapsibleFormSection icon={FileText} title="Source deliverable" description="Approved and released revisions only">
           <div className="form-grid transfers-form-grid">
             <Select
               id="transfer-source-type"
@@ -521,9 +553,9 @@ export default function NewTransferPage() {
               <span className="form-hint">Files are recorded as local metadata only; no file content is uploaded or stored.</span>
             </div>
           </div>
-        </Card>
+        </CollapsibleFormSection>
 
-        <Card title="Destination" subtitle="Purchase and Production are handed over independently">
+        <CollapsibleFormSection icon={ArrowRightLeft} title="Destination" description="Purchase and Production are handed over independently">
           <div className="transfers-destination-options">
             {DESTINATIONS.map((destination) => {
               const eligible = source ? sourceEligibleFor(source, [destination]) : true;
@@ -547,9 +579,9 @@ export default function NewTransferPage() {
           {source && destinations.length > 0 && !destinations.every((destination) => sourceEligibleFor(source, [destination])) && (
             <p className="form-error" role="alert">{sourceEligibilityMessage(source, destinations)}</p>
           )}
-        </Card>
+        </CollapsibleFormSection>
 
-        <Card title="Transfer contents" subtitle="Prepared from the exact released revision">
+        <CollapsibleFormSection icon={FileText} title="Transfer contents" description="Prepared from the exact released revision">
           {source?.deliverableType === 'BOM' && (
             <>
               <div className="transfers-content-summary">
@@ -612,15 +644,15 @@ export default function NewTransferPage() {
             </div>
             <FieldReadonly label="Attachment References">{attachments.length ? attachments.map((row) => row.name).join(', ') : 'No attachment references'}</FieldReadonly>
           </div>
-        </Card>
+        </CollapsibleFormSection>
 
-        <Card title="Validation summary" subtitle="Run validation before creating the transfer">
+        <CollapsibleFormSection icon={ShieldCheck} title="Validation summary" description="Run validation before creating the transfer">
           <div className="transfers-form-validation">
             <Button variant="secondary" icon={ShieldCheck} type="button" onClick={handleValidate}>Validate Transfer</Button>
             <span>Mandatory failures block creation. Warnings remain visible for the receiving owner.</span>
           </div>
           <ValidationResults validation={validation} />
-        </Card>
+        </CollapsibleFormSection>
 
         <div className="transfers-form-footer">
           <Link className="btn-ghost" to="/transfers">Cancel</Link>

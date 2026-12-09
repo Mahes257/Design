@@ -15,6 +15,9 @@ import {
   X,
 } from 'lucide-react';
 import { Breadcrumb, Button, Input, Modal, PageHeader, PageLayout, Select, StatusBadge, Textarea } from '../../components/common';
+import DraftStatusBar from '../../components/drafts/DraftStatusBar';
+import useAutoSaveDraft from '../../hooks/useAutoSaveDraft';
+import CollapsibleFormSection, { useRevealInvalidField } from '../../components/common/CollapsibleFormSection';
 import { useCad } from '../../context/CadContext';
 import { ACCEPTED_CAD_EXTENSIONS } from '../../data/cadCapability';
 import { useMechanical } from '../../context/MechanicalContext';
@@ -40,16 +43,11 @@ const MAX_BYTES = 25 * 1024 * 1024;
 const ALLOWED = new Set([...ACCEPTED_CAD_EXTENSIONS.split(',').map((value) => value.replace('.', '')), 'doc', 'docx', 'xls', 'xlsx', 'csv', 'txt']);
 const ACCEPTED = `${ACCEPTED_CAD_EXTENSIONS},.doc,.docx,.xls,.xlsx,.csv,.txt`;
 
-function Section({ icon: Icon, title, subtitle, children, badge }) {
+function Section({ icon, title, subtitle, children, badge }) {
   return (
-    <section className="form-section-card is-open">
-      <div className="form-section-head">
-        <span className="form-section-icon" aria-hidden="true"><Icon /></span>
-        <span className="form-section-text"><strong>{title}</strong><span>{subtitle}</span></span>
-        {badge != null && <span className="mech-aside-count">{badge}</span>}
-      </div>
-      <div className="form-section-body">{children}</div>
-    </section>
+    <CollapsibleFormSection icon={icon} title={title} description={subtitle} badge={badge}>
+      {children}
+    </CollapsibleFormSection>
   );
 }
 
@@ -91,8 +89,24 @@ export default function CadFileFormPage() {
     remarks: '',
   }));
   const [errors, setErrors] = useState({});
+  useRevealInvalidField(errors);
   const [dirty, setDirty] = useState(Boolean(initialFile));
   const [cancelPrompt, setCancelPrompt] = useState(false);
+  const [draftBlank] = useState(() => ({ form }));
+  const draft = useAutoSaveDraft({
+    moduleKey: 'drawing-cad',
+    formKey: 'cad-file-create',
+    route: '/cad-management/files/new',
+    title: 'CAD file draft',
+    data: { form },
+    enabled: true,
+    onRestore: (saved) => {
+      if (saved.form) setForm((previous) => ({ ...previous, ...saved.form }));
+    },
+    onReset: () => {
+      setForm(draftBlank.form); setErrors({}); setFile(initialFile);
+    },
+  });
   const fileRef = useRef(null);
 
   const projectParts = useMemo(() => parts.filter((part) => !form.projectId || part.projectId === form.projectId), [parts, form.projectId]);
@@ -228,6 +242,7 @@ export default function CadFileFormPage() {
       ],
     };
     addFile(record, file || null);
+    draft.clearDraft();
     clearPendingUpload();
     setDirty(false);
     showToast(`${formId} registered. Browser memory holds the file until refresh.`);
@@ -270,6 +285,8 @@ export default function CadFileFormPage() {
       <form className="project-form-page" onSubmit={(event) => { event.preventDefault(); save(false, 'repository'); }} noValidate>
         <div className="mech-form-layout">
           <div className="mech-form-main">
+<DraftStatusBar draft={draft} label="CAD file" />
+
             <Section icon={Paperclip} title="1. File" subtitle="Local browser selection, validation and format capability" badge={file ? file.type || extensionOf(file.name).toUpperCase() : null}>
               <button type="button" className="cad-dropzone cad-dropzone-sm" onClick={() => fileRef.current?.click()} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); chooseFile(event.dataTransfer.files?.[0]); }}>
                 <Upload aria-hidden="true" />

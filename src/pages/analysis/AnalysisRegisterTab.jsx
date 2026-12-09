@@ -12,7 +12,6 @@ import {
   History,
   Paperclip,
   Pencil,
-  Plus,
   RefreshCw,
   Send,
   ShieldCheck,
@@ -97,7 +96,7 @@ const CSV_COLUMNS = [
   { key: 'category', label: 'Analysis Category' },
   { key: 'analysisType', label: 'Analysis Type' },
   { key: 'engineer', label: 'Engineer' },
-  { key: 'reviewer', label: 'Technical Reviewer' },
+  { key: 'reviewer', label: 'Simulation Engineer' },
   { key: 'priority', label: 'Priority' },
   { key: 'target', label: 'Target Date' },
   { key: 'revision', label: 'Revision' },
@@ -483,20 +482,6 @@ export default function AnalysisRegisterTab() {
                 </>
               )}
             </Dropdown>
-            <Button
-              variant="secondary"
-              icon={Plus}
-              size="sm"
-              onClick={() =>
-                navigate(
-                  categoryFilter === 'all'
-                    ? '/analysis/new'
-                    : `/analysis/new?category=${encodeURIComponent(activeCategory.label)}`,
-                )
-              }
-            >
-              New Analysis
-            </Button>
           </>
         }
         count={pageInfo}
@@ -537,7 +522,7 @@ export default function AnalysisRegisterTab() {
             />
             <Select
               id="anl-filter-reviewer"
-              label="Technical Reviewer"
+              label="Simulation Engineer"
               options={[
                 { value: 'All', label: 'All Reviewers' },
                 ...ANALYSIS_REVIEWERS.map((reviewer) => ({ value: reviewer, label: reviewer })),
@@ -703,12 +688,6 @@ export default function AnalysisRegisterTab() {
           }}
         />
       </section>
-
-      <p className="mech-footnote">
-        Demonstration data only. Analysis records store engineering references and evidence — this
-        module does not run simulations or certify results, and a verified analysis is not a released
-        design.
-      </p>
 
       {/* Submit for review */}
       <Modal

@@ -20,9 +20,8 @@ const TAB_SUBTITLES = {
 /**
  * Module 03 — Project Management.
  *
- * Two route-backed sections: Projects (register) and Project Details &
- * Progress. Creating a project opens the dedicated full-page form at
- * /projects/new-project.
+ * One route-backed section: the Projects register. Creating a project opens the
+ * dedicated full-page form at /projects/new-project.
  */
 export default function ProjectsModulePage() {
   const { pathname } = useLocation();
@@ -65,7 +64,7 @@ export default function ProjectsModulePage() {
       }
       tabs={<ModuleTabs module={MODULE} activeTab={tab} />}
     >
-      {tab.key === 'projects' && <AllProjectsTab />}
+      <AllProjectsTab />
     </PageLayout>
   );
 }

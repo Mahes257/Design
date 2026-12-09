@@ -57,6 +57,21 @@ catalogue is in `tools/cad-bridge/catalogue.mjs` (application id, real executabl
 match, allowed extensions). Applications whose executable name is not certain are deliberately
 absent rather than guessed.
 
+### Autodesk Fusion 360
+
+Fusion installs below `%LOCALAPPDATA%\Autodesk\webdeploy\production\<build hash>\Fusion360.exe`, and
+the hash changes with every release. Fusion also registers no App Paths entry, so the bridge searches
+those install roots (per-user and all-users) for the newest `Fusion360.exe` in addition to the
+registry. A detected install is launched through the Autodesk-documented protocol handler
+`fusion360://host/?command=open&file=<encoded path>` so the original file is imported. The protocol
+URL is built inside the bridge from the resolved application and the prepared temp file; the caller
+never supplies a URL. If the handler refuses the file, the bridge falls back to starting the resolved
+`Fusion360.exe` with the file.
+
+Supported formats for Fusion in the bridge: `f3d`, `step`, `stp`, `iges`, `igs`, `stl`, `sat`, `sab`,
+`obj`, `3mf`, `dxf`, `dwg`, `sldprt`, `ipt`. Autodesk documents SAT support only up to ACIS version 7;
+the bridge does not inspect the ACIS version.
+
 ## API
 
 ```

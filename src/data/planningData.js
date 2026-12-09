@@ -150,7 +150,7 @@ const REQUIREMENT_LIBRARY = [
       'The drive train must meet the allocated power budget at full load across the working speed range.',
     specification:
       'Overall drive efficiency ≥ 94% at rated load; installed power ≤ 45 kW; starting torque margin 1.8 × full load.',
-    acceptance: 'Efficiency calculation and motor selection sheet approved by the technical reviewer.',
+    acceptance: 'Efficiency calculation and motor selection sheet approved by the simulation engineer.',
   },
   {
     title: 'Mating interface envelope and bolt pattern',
@@ -186,7 +186,7 @@ const REQUIREMENT_LIBRARY = [
       'The design must comply with the codes named by the customer and the applicable statutory requirements.',
     specification:
       'IS 800:2007 for steel design, IS 3177 for hoisting duty, factory inspectorate approval for guards.',
-    acceptance: 'Code compliance matrix signed by the technical reviewer and attached to the release package.',
+    acceptance: 'Code compliance matrix signed by the simulation engineer and attached to the release package.',
   },
   {
     title: 'Inspection and NDT coverage',

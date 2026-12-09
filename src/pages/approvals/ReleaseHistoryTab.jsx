@@ -352,7 +352,6 @@ export default function ReleaseHistoryTab() {
               emptyContent={<EmptyState icon={ShieldCheck} title="No reviews ready for final approval" message="A review appears here only after every mandatory engineering and manufacturing stage is complete." />}
             />
           </section>
-          <p className="mech-footnote">Final approval records a local mock decision, approver and date. It does not represent a legally binding electronic signature.</p>
         </>
       )}
 
@@ -440,7 +439,6 @@ export default function ReleaseHistoryTab() {
             />
             <Pagination page={releaseCurrentPage} totalPages={releasePages} pageSize={releasePageSize} pageInfo={releaseInfo} onPageChange={setReleasePage} onPageSizeChange={(size) => { setReleasePageSize(size); setReleasePage(1); }} pageSizeOptions={[5, 10, 25]} />
           </section>
-          <p className="mech-footnote">Release records end this module's responsibility. No Purchase or Production transfer is performed or implied.</p>
         </>
       )}
 

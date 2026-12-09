@@ -42,10 +42,10 @@ export default function Header({ title, pathname, isMobile, onOpenSidebar, onSig
 
       <div className="app-topbar-actions">
         <Link
-          to="/design-planning/tasks-progress"
+          to="/projects"
           className="topbar-icon-btn topbar-calendar-btn"
-          aria-label="Design tasks"
-          title="Design tasks"
+          aria-label="Project design tasks"
+          title="Project design tasks"
         >
           <CalendarDays style={{ width: 16, height: 16 }} aria-hidden="true" />
           <span className="topbar-calendar-count" aria-hidden="true">

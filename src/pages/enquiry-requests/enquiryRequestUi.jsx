@@ -88,7 +88,7 @@ export function DocumentList({ documents = [], onRemove, emptyLabel = 'No attach
   );
 }
 
-/** Local-only attachment picker used by the request, assessment and quotation forms. */
+/** Local-only attachment picker used by the request and assessment forms. */
 export function AttachmentPicker({ documents = [], onChange, label = 'Attachments', disabled = false }) {
   const [category, setCategory] = useState('Supporting Document');
   const addFiles = (fileList) => {
@@ -127,7 +127,6 @@ export function AttachmentPicker({ documents = [], onChange, label = 'Attachment
               'Technical Specification',
               'Reference Document',
               'Service Report',
-              'Commercial Document',
             ].map((option) => (
               <option key={option} value={option}>
                 {option}

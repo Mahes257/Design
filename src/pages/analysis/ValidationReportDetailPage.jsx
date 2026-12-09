@@ -46,7 +46,7 @@ const REPORT_CSV = [
   { key: 'projectName', label: 'Project' },
   { key: 'product', label: 'Product / Machine' },
   { key: 'preparedBy', label: 'Prepared By' },
-  { key: 'reviewer', label: 'Technical Reviewer' },
+  { key: 'reviewer', label: 'Simulation Engineer' },
   { key: 'reportDate', label: 'Report Date' },
   { key: 'revision', label: 'Revision' },
   { key: 'status', label: 'Status' },
@@ -222,7 +222,7 @@ export default function ValidationReportDetailPage() {
             <Fact label="Report ID">{report.id}</Fact>
             <Fact label="Product / Machine">{report.product}</Fact>
             <Fact label="Prepared By">{report.preparedBy}</Fact>
-            <Fact label="Technical Reviewer">{report.reviewer}</Fact>
+            <Fact label="Simulation Engineer">{report.reviewer}</Fact>
             <Fact label="Report Date">{formatDate(report.reportDate)}</Fact>
             <Fact label="Revision">Rev {report.revision}</Fact>
             <Fact label="Status">{report.status}</Fact>
@@ -362,7 +362,7 @@ export default function ValidationReportDetailPage() {
 
         <Card title="Review & Approval" icon={ShieldCheck}>
           <div className="fact-grid">
-            <Fact label="Technical Reviewer">{report.reviewer}</Fact>
+            <Fact label="Simulation Engineer">{report.reviewer}</Fact>
             <Fact label="Report Status">{report.status}</Fact>
             <Fact label="Approval Reference">{report.approvalRef || '—'}</Fact>
             <Fact label="Prepared By">{report.preparedBy}</Fact>

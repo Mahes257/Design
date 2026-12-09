@@ -24,7 +24,25 @@ export const PROJECT_TYPES = [
 
 export const PROJECT_PRIORITIES = ['Critical', 'High', 'Medium', 'Low'];
 
-export const PROJECT_ROLES = ['Project Manager', 'Design Engineer', 'Technical Reviewer', 'Team Member'];
+/**
+ * Design Team role names. The reviewer role is named "Simulation Engineer".
+ * Older saved projects store the previous name, so normalizeProjectRole() maps
+ * it on load without touching the stored assignment itself.
+ */
+export const SIMULATION_ENGINEER_ROLE = 'Simulation Engineer';
+export const LEGACY_SIMULATION_ENGINEER_ROLE = 'Technical Reviewer';
+
+export const PROJECT_ROLES = [
+  'Project Manager',
+  'Design Engineer',
+  SIMULATION_ENGINEER_ROLE,
+  'Team Member',
+];
+
+/** Current name of a stored Design Team role (backward compatible). */
+export function normalizeProjectRole(role) {
+  return role === LEGACY_SIMULATION_ENGINEER_ROLE ? SIMULATION_ENGINEER_ROLE : role;
+}
 
 export const DISCIPLINES = ['Mechanical', 'Analysis', 'Sheet Metal', 'Piping', 'Drafting', 'BOM'];
 
@@ -476,7 +494,7 @@ export const TEAM_MEMBERS = [
   {
     id: 'TM-105',
     name: 'N. Joshi',
-    role: 'Technical Reviewer',
+    role: SIMULATION_ENGINEER_ROLE,
     discipline: 'Analysis',
     projectId: 'PRJ-2026-038',
     responsibilities: 'Weld fatigue check and drawing verification',
@@ -503,7 +521,7 @@ export const TEAM_MEMBERS = [
   {
     id: 'TM-108',
     name: 'S. Menon',
-    role: 'Technical Reviewer',
+    role: SIMULATION_ENGINEER_ROLE,
     discipline: 'Sheet Metal',
     projectId: 'PRJ-2026-022',
     responsibilities: 'Production drawing review and CNC program check',
@@ -742,5 +760,172 @@ export function projectIsDelayed(project) {
 }
 
 export function milestoneIsOverdue(milestone) {
-  return !milestone.actual && milestone.planned < TODAY && milestone.status !== 'Completed';
+  return Boolean(
+    milestone &&
+      !milestone.actual &&
+      milestone.planned &&
+      milestone.planned < TODAY &&
+      milestone.status !== 'Completed',
+  );
+}
+
+/* ------------------------------------------------- project milestones */
+
+/** Standard milestone names offered in the unified project form. */
+export const PROJECT_MILESTONE_TEMPLATES = [
+  {
+    name: 'Conceptual Design',
+    description: 'Concept developed, compared and selected before detailed design.',
+    mandatory: true,
+  },
+  {
+    name: 'Requirements Finalization',
+    description: 'Functional and technical requirements frozen and signed off.',
+  },
+  {
+    name: 'Mechanical Design Completion',
+    description: 'Detailed part and assembly design completed for review.',
+  },
+  {
+    name: 'Simulation & Validation Completion',
+    description: 'Simulation models solved and results accepted by the reviewer.',
+  },
+  {
+    name: 'Manufacturing Design Completion',
+    description: 'DFM review closed and manufacturing drawings issued.',
+  },
+  { name: 'BOM Completion', description: 'Engineering BOM released with cost estimates.' },
+  {
+    name: 'CAD and Drawing Completion',
+    description: 'Drawing set released to the CAD register.',
+  },
+  {
+    name: 'Design Review Completion',
+    description: 'Cross-functional design review closed with approval.',
+  },
+  {
+    name: 'Final Design Release',
+    description: 'Design released to production with the handover package.',
+  },
+];
+
+/**
+ * Predefined project milestones. A milestone with `path` has a real creation
+ * page the project can convert to. A milestone without `path` is tracked and
+ * completed inside the project only.
+ */
+export const PROJECT_MILESTONE_OPTIONS = [
+  {
+    name: 'Conceptual Design',
+    description: 'Concept developed, compared and selected before detailed design.',
+    path: '/conceptual-design/concept-creation',
+  },
+  {
+    name: 'Mechanical Engineering Design',
+    description: 'Detailed part and assembly design with supporting calculations.',
+    path: '/mechanical-design/design-register/new',
+  },
+  {
+    name: 'Engineering Analysis',
+    description: 'Structural, thermal or fatigue analysis and verification.',
+    path: '/analysis/new',
+  },
+  {
+    name: 'Manufacturing Design',
+    description: 'Manufacturing definition, inspection and process requirements.',
+    path: '/manufacturing-design/definition/new',
+  },
+  {
+    name: 'Drawing & CAD',
+    description: 'Controlled drawings, CAD files and drawing revisions.',
+    path: '/cad-management/files/new',
+  },
+  {
+    name: 'Design Review & Approval',
+    description: 'Engineering, manufacturing and final design approval.',
+    path: '/design-review/new',
+  },
+  {
+    name: 'Manufacturing Support',
+    description: 'Shop queries, deviation review and production support.',
+  },
+  {
+    name: 'As-Built',
+    description: 'As-built records and final design closure.',
+  },
+];
+
+/** The predefined option for a milestone name, or null for a custom name. */
+export function milestoneOption(name) {
+  return (
+    PROJECT_MILESTONE_OPTIONS.find(
+      (option) => option.name.toLowerCase() === String(name || '').trim().toLowerCase(),
+    ) || null
+  );
+}
+
+/** Conversion details for a milestone. Custom milestones have no route. */
+export function milestoneConversion(milestone) {
+  if (!milestone) return null;
+  const option = milestoneOption(milestone.name);
+  if (!option?.path) return null;
+  return { label: `Convert to ${option.name}`, path: option.path, name: option.name };
+}
+
+/** Next project milestone number, derived from the project milestone records. */
+export function nextProjectMilestoneId(milestones = []) {
+  const year = new Date().getFullYear();
+  const highest = milestones.reduce((max, row) => {
+    const numeric = Number(String(row.id).split('-').pop());
+    return Number.isFinite(numeric) && numeric > max ? numeric : max;
+  }, 0);
+  return `MS-${year}-${String(highest + 1).padStart(3, '0')}`;
+}
+
+/** Milestones of one project in their configured order. */
+export function orderedProjectMilestones(projectId, milestones = []) {
+  return (Array.isArray(milestones) ? milestones : [])
+    .filter((row) => row.projectId === projectId)
+    .sort((left, right) => (left.order ?? 0) - (right.order ?? 0));
+}
+
+/** The milestone that the project must complete before it can advance. */
+export function currentProjectMilestone(milestones = [], projectId) {
+  const rows = orderedProjectMilestones(projectId, milestones);
+  return rows.find((row) => row.status !== 'Completed') || null;
+}
+
+/**
+ * Gate for one milestone. A milestone can only start or complete when every
+ * earlier enabled milestone is Completed.
+ */
+export function milestoneGate(milestones = [], projectId, milestoneId) {
+  const rows = orderedProjectMilestones(projectId, milestones);
+  const index = rows.findIndex((row) => row.id === milestoneId);
+  if (index < 0) return { allowed: false, reason: 'Milestone not found for this project.' };
+  const blocking = rows.slice(0, index).find((row) => row.status !== 'Completed');
+  if (blocking) {
+    return {
+      allowed: false,
+      reason: `Complete ${blocking.name} before ${rows[index].name} can progress.`,
+      blocking,
+    };
+  }
+  return { allowed: true, reason: '', milestone: rows[index] };
+}
+
+/** Milestone rows used by the project workflow stage. */
+export function buildProjectMilestoneStageRecords(milestones = [], projectId) {
+  return orderedProjectMilestones(projectId, milestones).map((row) => ({
+    id: row.id,
+    status: row.status === 'Completed' ? 'Completed' : row.status === 'Planned' ? 'Not Started' : 'In Progress',
+    state:
+      row.status === 'Completed'
+        ? 'Completed'
+        : row.status === 'Planned'
+          ? 'Not Started'
+          : 'In Progress',
+    title: row.name,
+    kind: 'milestone',
+  }));
 }

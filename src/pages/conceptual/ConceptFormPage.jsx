@@ -25,6 +25,9 @@ import {
   Select,
   Textarea,
 } from '../../components/common';
+import CollapsibleFormSection, { useRevealInvalidField } from '../../components/common/CollapsibleFormSection';
+import DraftStatusBar from '../../components/drafts/DraftStatusBar';
+import useAutoSaveDraft from '../../hooks/useAutoSaveDraft';
 import { MODULES } from '../../config/navigation';
 import { useConcept } from '../../context/ConceptContext';
 import { useProjects } from '../../context/ProjectsContext';
@@ -95,9 +98,9 @@ function formFromConcept(concept) {
     remarks: concept.remarks || '',
     designPlanId: concept.designPlanId || '',
     owner: concept.owner || concept.createdBy || 'R. Kulkarni',
-    advantages: concept.advantages,
-    limitations: concept.limitations,
-    technicalNotes: concept.technicalNotes,
+    advantages: concept.advantages || '',
+    limitations: concept.limitations || '',
+    technicalNotes: concept.technicalNotes || '',
     createdBy: concept.createdBy,
     status: concept.status,
   };
@@ -154,13 +157,33 @@ export default function ConceptFormPage() {
   );
   const [createdOn] = useState(editing ? editing.createdAt : TODAY);
   const [openSections, setOpenSections] = useState({
-    info: true,
-    requirements: true,
-    evaluation: true,
-    files: true,
+    info: false,
+    requirements: false,
+    specifications: false,
+    files: false,
   });
   const [errors, setErrors] = useState({});
+  useRevealInvalidField(errors);
   const [banner, setBanner] = useState(null);
+  const draft = useAutoSaveDraft({
+    moduleKey: 'conceptual-design',
+    formKey: 'concept-create',
+    route: '/conceptual-design/concept-creation',
+    title: 'Concept draft',
+    data: { form, attachments, formId },
+    enabled: !editing,
+    onRestore: (saved) => {
+      if (saved.form) setForm((previous) => ({ ...previous, ...saved.form }));
+      setAttachments(Array.isArray(saved.attachments) ? saved.attachments : []);
+      if (saved.formId) setFormId(saved.formId);
+    },
+    onReset: () => {
+      setForm(initialForm(projects[0]));
+      setAttachments([]);
+      setErrors({});
+      setBanner(null);
+    },
+  });
   const fileInputRef = useRef(null);
 
   // New and edit share this component. Re-sync when navigation reuses it.
@@ -171,7 +194,7 @@ export default function ConceptFormPage() {
     setAttachments([...(editing.attachments || [])]);
     setErrors({});
     setBanner(null);
-    setOpenSections({ info: true, requirements: true, evaluation: true, files: true });
+    setOpenSections({ info: false, requirements: false, specifications: false, files: false });
   }, [editing, formId]);
 
   if (conceptId && !editing) {
@@ -269,6 +292,7 @@ export default function ConceptFormPage() {
 
     const record = buildRecord('Draft');
     addConcept(record);
+    draft.clearDraft();
     setForm(initialForm(projects[0]));
     setAttachments([]);
     setFormId(bumpId(record.id));
@@ -287,7 +311,7 @@ export default function ConceptFormPage() {
     const next = validate();
     setErrors(next);
     if (Object.keys(next).length > 0) {
-      setOpenSections({ info: true, requirements: true, evaluation: true, files: true });
+      setOpenSections({ info: false, requirements: false, specifications: false, files: false });
       setBanner({ tone: 'error', message: 'Complete the required concept fields before saving.' });
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
@@ -298,34 +322,24 @@ export default function ConceptFormPage() {
       updateConcept(formId, buildRecord(status));
     } else {
       addConcept(buildRecord(status));
+      draft.clearDraft();
     }
     navigate('/conceptual-design');
   };
 
-  const sectionCard = (key, icon, title, subtitle, body) => {
-    const Icon = icon;
-    const open = openSections[key];
-    return (
-      <section className={`form-section-card${open ? ' is-open' : ''}`} key={key}>
-        <button
-          type="button"
-          className="form-section-head"
-          aria-expanded={open}
-          onClick={() => toggleSection(key)}
-        >
-          <span className="form-section-icon" aria-hidden="true">
-            <Icon />
-          </span>
-          <span className="form-section-text">
-            <strong>{title}</strong>
-            <span>{subtitle}</span>
-          </span>
-          <ChevronDown className="form-section-chevron" aria-hidden="true" />
-        </button>
-        {open && <div className="form-section-body">{body}</div>}
-      </section>
-    );
-  };
+  const sectionCard = (key, icon, title, subtitle, body) => (
+    <CollapsibleFormSection
+      key={key}
+      id={key}
+      icon={icon}
+      title={title}
+      description={subtitle}
+      open={Boolean(openSections[key])}
+      onToggle={() => toggleSection(key)}
+    >
+      {body}
+    </CollapsibleFormSection>
+  );
 
   return (
     <PageLayout
@@ -377,6 +391,8 @@ export default function ConceptFormPage() {
             </span>
           </div>
         )}
+
+        <DraftStatusBar draft={draft} label="Concept" />
 
         {sectionCard(
           'info',
@@ -492,7 +508,7 @@ export default function ConceptFormPage() {
           'requirements',
           ListChecks,
           'Design Requirements',
-          'Customer requirements, objectives, preliminary specifications and material direction',
+          'Customer requirements, objectives, functional duties, operating conditions and the concept description',
           <div className="form-grid">
             <div className="form-grid-full">
               <Textarea
@@ -516,16 +532,6 @@ export default function ConceptFormPage() {
             </div>
             <div className="form-grid-full">
               <Textarea
-                id="concept-specifications"
-                label="Preliminary Specifications"
-                rows={3}
-                placeholder="Ratings, envelope, ratios, loads, tolerances and preliminary technical targets"
-                value={form.preliminarySpecifications}
-                onChange={(event) => setField('preliminarySpecifications', event.target.value)}
-              />
-            </div>
-            <div className="form-grid-full">
-              <Textarea
                 id="concept-functional"
                 label="Functional Requirements"
                 rows={3}
@@ -542,6 +548,41 @@ export default function ConceptFormPage() {
                 placeholder="Duty cycle, environment, temperature, load spectrum and site conditions"
                 value={form.operatingConditions}
                 onChange={(event) => setField('operatingConditions', event.target.value)}
+              />
+            </div>
+            <div className="form-grid-full">
+              <Textarea
+                id="concept-description"
+                label="Description"
+                rows={4}
+                placeholder="Working principle, main components, packaging and how the concept meets the requirement"
+                value={form.description}
+                hint={errors.description}
+                aria-invalid={Boolean(errors.description)}
+                onChange={(event) => setField('description', event.target.value)}
+              />
+            </div>
+            <p className="form-note form-grid-full">
+              Each concept record is one alternative. Creating additional concepts against the same
+              Project Reference builds the Concept Alternatives set for comparison.
+            </p>
+          </div>,
+        )}
+
+        {sectionCard(
+          'specifications',
+          FileText,
+          'Specifications & Materials',
+          'Preliminary specifications, material direction, constraints, performance and engineering considerations',
+          <div className="form-grid">
+            <div className="form-grid-full">
+              <Textarea
+                id="concept-specifications"
+                label="Preliminary Specifications"
+                rows={3}
+                placeholder="Ratings, envelope, ratios, loads, tolerances and preliminary technical targets"
+                value={form.preliminarySpecifications}
+                onChange={(event) => setField('preliminarySpecifications', event.target.value)}
               />
             </div>
             <div className="form-grid-full">
@@ -622,31 +663,6 @@ export default function ConceptFormPage() {
                 rows={2}
                 value={form.remarks}
                 onChange={(event) => setField('remarks', event.target.value)}
-              />
-            </div>
-            <p className="form-note form-grid-full">
-              Each concept record is one alternative. Creating additional concepts against the same
-              Project Reference builds the Concept Alternatives set for comparison.
-            </p>
-          </div>,
-        )}
-
-        {sectionCard(
-          'evaluation',
-          FileText,
-          'Concept Description & Evaluation',
-          'How the concept works, advantages, limitations and technical feasibility notes',
-          <div className="form-grid">
-            <div className="form-grid-full">
-              <Textarea
-                id="concept-description"
-                label="Description"
-                rows={4}
-                placeholder="Working principle, main components, packaging and how the concept meets the requirement"
-                value={form.description}
-                hint={errors.description}
-                aria-invalid={Boolean(errors.description)}
-                onChange={(event) => setField('description', event.target.value)}
               />
             </div>
             <Textarea

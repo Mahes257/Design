@@ -27,6 +27,9 @@ import {
   Textarea,
   Input,
 } from '../../components/common';
+import DraftStatusBar from '../../components/drafts/DraftStatusBar';
+import useAutoSaveDraft from '../../hooks/useAutoSaveDraft';
+import CollapsibleFormSection, { useRevealInvalidField } from '../../components/common/CollapsibleFormSection';
 import { useAnalysis } from '../../context/AnalysisContext';
 import { useProjects } from '../../context/ProjectsContext';
 import { ENGINEERS, TODAY, formatDate } from '../../data/projectData';
@@ -95,17 +98,38 @@ export default function ValidationReportFormPage() {
   const [selectedIds, setSelectedIds] = useState(() => editing?.analysisIds || []);
   const [attachments, setAttachments] = useState(() => editing?.attachments || []);
   const [openSections, setOpenSections] = useState({
-    info: true,
-    project: true,
-    selection: true,
-    evidence: true,
-    summary: true,
-    issues: true,
-    attachments: true,
-    review: true,
+    info: false,
+    project: false,
+    selection: false,
+    evidence: false,
+    summary: false,
+    issues: false,
+    attachments: false,
+    review: false,
   });
   const [errors, setErrors] = useState({});
+  useRevealInvalidField(errors);
   const [banner, setBanner] = useState(null);
+  const draft = useAutoSaveDraft({
+    moduleKey: 'engineering-analysis',
+    formKey: 'validation-report-create',
+    route: '/engineering-analysis/legacy-reports/new',
+    title: 'Validation report draft',
+    data: { form, selectedIds, attachments },
+    enabled: !editing,
+    onRestore: (saved) => {
+      if (saved.form) setForm((previous) => ({ ...previous, ...saved.form }));
+      if (Array.isArray(saved.selectedIds)) setSelectedIds(saved.selectedIds);
+      setAttachments(Array.isArray(saved.attachments) ? saved.attachments : []);
+    },
+    onReset: () => {
+      setForm(initialForm(projects[0]?.id));
+      setSelectedIds([]);
+      setAttachments([]);
+      setErrors({});
+      setBanner(null);
+    },
+  });
   const [cancelPrompt, setCancelPrompt] = useState(false);
 
   if (reportId && !editing) {
@@ -204,6 +228,7 @@ export default function ValidationReportFormPage() {
       return;
     }
     const id = persist('Draft');
+    if (!editing) draft.clearDraft();
     if (!editing) {
       navigate(`/engineering-analysis/legacy-reports/${id}/edit`, { replace: true });
       setBanner({
@@ -221,49 +246,39 @@ export default function ValidationReportFormPage() {
     setErrors(next);
     if (Object.keys(next).length > 0) {
       setOpenSections({
-        info: true,
-        project: true,
-        selection: true,
-        evidence: true,
-        summary: true,
-        issues: true,
-        attachments: true,
-        review: true,
+        info: false,
+        project: false,
+        selection: false,
+        evidence: false,
+        summary: false,
+        issues: false,
+        attachments: false,
+        review: false,
       });
       setBanner({ tone: 'error', message: 'Complete the required report fields before saving.' });
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
+    if (!editing) draft.clearDraft();
     const id = persist(editing?.status === 'Changes Requested' ? 'Changes Requested' : 'Draft');
     navigate(
       continueAfter ? `/engineering-analysis/legacy-reports/${id}` : '/engineering-analysis/legacy-reports',
     );
   };
 
-  const sectionCard = (key, icon, title, subtitle, body) => {
-    const Icon = icon;
-    const open = openSections[key];
-    return (
-      <section className={`form-section-card${open ? ' is-open' : ''}`} key={key}>
-        <button
-          type="button"
-          className="form-section-head"
-          aria-expanded={open}
-          onClick={() => toggleSection(key)}
-        >
-          <span className="form-section-icon" aria-hidden="true">
-            <Icon />
-          </span>
-          <span className="form-section-text">
-            <strong>{title}</strong>
-            <span>{subtitle}</span>
-          </span>
-          <ChevronDown className="form-section-chevron" aria-hidden="true" />
-        </button>
-        {open && <div className="form-section-body">{body}</div>}
-      </section>
-    );
-  };
+  const sectionCard = (key, icon, title, subtitle, body) => (
+    <CollapsibleFormSection
+      key={key}
+      id={key}
+      icon={icon}
+      title={title}
+      description={subtitle}
+      open={Boolean(openSections[key])}
+      onToggle={() => toggleSection(key)}
+    >
+      {body}
+    </CollapsibleFormSection>
+  );
 
   return (
     <PageLayout
@@ -311,6 +326,8 @@ export default function ValidationReportFormPage() {
 
         <div className="mech-form-layout">
           <div className="mech-form-main">
+            <DraftStatusBar draft={draft} label="Validation report" />
+
             {sectionCard(
               'info',
               FileText,
@@ -646,7 +663,7 @@ export default function ValidationReportFormPage() {
                 />
                 <Select
                   id="report-reviewer"
-                  label="Technical Reviewer"
+                  label="Simulation Engineer"
                   options={ANALYSIS_REVIEWERS.map((reviewer) => ({ value: reviewer, label: reviewer }))}
                   value={form.reviewer}
                   hint={errors.reviewer}

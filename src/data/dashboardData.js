@@ -458,7 +458,7 @@ export const ACTIVITIES = [
     label: 'Conveyor Drive Assembly project created',
     detail: 'PRJ-2026-041 · Godrej Material Handling',
     time: '2h ago',
-    to: '/projects/all-projects',
+    to: '/projects',
   },
   {
     id: 'ACT-02',
@@ -514,7 +514,7 @@ export const ACTIVITIES = [
     label: 'Press frame inspection sheet signed off',
     detail: 'MD-TSK-1069 · N. Joshi',
     time: '5d ago',
-    to: '/design-planning/tasks-progress',
+    to: '/projects',
   },
 ];
 
@@ -543,7 +543,7 @@ export const TASK_TABS = [
  * above so the blocks can never disagree with the lists.
  * ------------------------------------------------------------------------ */
 export const PROJECT_SUMMARY = [
-  { key: 'total', label: 'Total Projects', value: PROJECTS.length, tone: 'teal', to: '/projects/all-projects' },
+  { key: 'total', label: 'Total Projects', value: PROJECTS.length, tone: 'teal', to: '/projects' },
   {
     key: 'progress',
     label: 'In Progress',
@@ -600,7 +600,7 @@ export const DASHBOARD_KPIS = [
     label: 'Active Projects',
     value: String(activeProjects),
     sub: `${PROJECTS.length} total · ${PROJECTS.filter((p) => p.status === 'Delayed').length} delayed`,
-    to: '/projects/all-projects',
+    to: '/projects',
   },
   {
     key: 'tasks',
@@ -609,7 +609,7 @@ export const DASHBOARD_KPIS = [
     sub: `${DESIGN_TASKS.filter((t) => t.status === 'In Design').length} in design · ${
       DESIGN_TASKS.filter((t) => t.status === 'In Review').length
     } in review`,
-    to: '/design-planning/tasks-progress',
+    to: '/projects',
   },
   {
     key: 'drawings',

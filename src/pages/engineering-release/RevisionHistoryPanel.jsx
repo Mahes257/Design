@@ -260,10 +260,6 @@ export default function RevisionHistoryPanel() {
         ariaLabel="Unified engineering revision and release history"
         emptyContent={<EmptyState icon={Search} title="No history events" message="History appears only from stored change, revision and release records." />}
       />
-      <p className="mech-footnote">
-        This view does not create history. Events and dates are read from stored ECR/ECO actions and the revision
-        registers in Modules 05, 08, 09, 10 and 12.
-      </p>
     </section>
   );
 }

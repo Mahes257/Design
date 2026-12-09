@@ -10,6 +10,9 @@ import {
   Select,
   Textarea,
 } from '../../components/common';
+import DraftStatusBar from '../../components/drafts/DraftStatusBar';
+import useAutoSaveDraft from '../../hooks/useAutoSaveDraft';
+import CollapsibleFormSection, { useRevealInvalidField } from '../../components/common/CollapsibleFormSection';
 import { useBom } from '../../context/BomContext';
 import { useProjects } from '../../context/ProjectsContext';
 import { ENGINEERS, UNITS, isBomEditable } from '../../data/bomData';
@@ -39,6 +42,22 @@ export default function QuantityFormPage() {
     notes: editing?.notes || '',
   }));
   const [errors, setErrors] = useState({});
+  useRevealInvalidField(errors);
+  const [draftBlank] = useState(() => ({ form }));
+  const draft = useAutoSaveDraft({
+    moduleKey: 'bom-cost',
+    formKey: 'quantity-create',
+    route: '/bom-cost/quantity/new',
+    title: 'Quantity draft',
+    data: { form },
+    enabled: !editing,
+    onRestore: (saved) => {
+      if (saved.form) setForm((previous) => ({ ...previous, ...saved.form }));
+    },
+    onReset: () => {
+      setForm(draftBlank.form); setErrors({});
+    },
+  });
 
   if (calcId && !editing) return <Navigate to="/bom-cost/bom" replace />;
   if (editing && !isBomEditable(editingBom)) return <Navigate to="/bom-cost/bom" replace />;
@@ -89,7 +108,7 @@ export default function QuantityFormPage() {
     };
     const result = editing
       ? updateQuantity(formId, payload)
-      : addQuantity({ ...payload, id: formId, status: 'Draft', recordDate: new Date().toISOString().slice(0, 10) });
+      : (draft.clearDraft(), addQuantity({ ...payload, id: formId, status: 'Draft', recordDate: new Date().toISOString().slice(0, 10) }));
     if (result?.error) {
       showToast(result.error, 'error');
       return;
@@ -122,12 +141,9 @@ export default function QuantityFormPage() {
       <form className="project-form-page" onSubmit={(event) => { event.preventDefault(); save('register'); }} noValidate>
         <div className="mech-form-layout">
           <div className="mech-form-main">
-            <section className="form-section-card is-open">
-              <div className="form-section-head">
-                <span className="form-section-icon" aria-hidden="true"><Calculator /></span>
-                <span className="form-section-text"><strong>Calculation Detail</strong><span>Reference, quantity basis and allowance</span></span>
-              </div>
-              <div className="form-section-body">
+<DraftStatusBar draft={draft} label="Quantity" />
+
+            <CollapsibleFormSection icon={Calculator} title="Calculation Detail" description="Reference, quantity basis and allowance">
                 <div className="form-grid">
                   <div className="form-field"><span className="form-label">Calculation Reference</span><span className="form-static">{formId}</span></div>
                   <div className="form-field"><span className="form-label">Source</span><span className="form-static">Local mock record</span></div>
@@ -156,8 +172,7 @@ export default function QuantityFormPage() {
                   <Select id="quantity-engineer" label="Responsible Engineer" options={ENGINEERS.map((value) => ({ value, label: value }))} value={form.engineer} onChange={(event) => setField('engineer', event.target.value)} />
                   <div className="form-grid-full"><Textarea id="quantity-notes" label="Engineer Notes" rows={3} value={form.notes} placeholder="Calculation basis, allowance reasoning or reference" onChange={(event) => setField('notes', event.target.value)} /></div>
                 </div>
-              </div>
-            </section>
+              </CollapsibleFormSection>
           </div>
 
           <aside className="mech-form-aside">

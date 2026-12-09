@@ -33,11 +33,9 @@
   --sb-border: #e5e7eb;
   --sb-text: #4b5563;
   --sb-hover: #f4faf7;
-  --sb-active-bg: #0b4a3d;
-  --sb-active-text: #ffffff;
-  --sb-parent-bg: #e8f0ee;
-  --sb-parent-text: #0b4a3d;
-  --sb-leaf-active-bg: #edf7f4;
+  --sb-active-bg: #e6f4ef;
+  --sb-active-text: #075e54;
+  --sb-active-indicator: #075e54;
   --sb-search-bg: #f8faf9;
   --sb-search-border: #d1d5db;
   --sb-tooltip-bg: #1e293b;
@@ -74,10 +72,9 @@
   --sb-border: rgba(255, 255, 255, 0.08);
   --sb-text: #9ca3af;
   --sb-hover: rgba(11, 74, 61, 0.18);
-  --sb-active-bg: #136754;
-  --sb-parent-bg: rgba(11, 74, 61, 0.24);
-  --sb-parent-text: #5cb8a8;
-  --sb-leaf-active-bg: rgba(11, 74, 61, 0.22);
+  --sb-active-bg: rgba(11, 74, 61, 0.22);
+  --sb-active-text: #5cb8a8;
+  --sb-active-indicator: #5cb8a8;
   --sb-search-bg: rgba(255, 255, 255, 0.06);
   --sb-search-border: rgba(255, 255, 255, 0.12);
 }
@@ -247,18 +244,18 @@
   width: 100%;
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 9px 10px 9px 12px;
+  gap: 11px;
+  padding: 8px 10px 8px 12px;
   border: 0;
   border-radius: 9px;
   background: transparent;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 500;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.005em;
   color: #4b5563;
   text-align: left;
   cursor: pointer;
-  white-space: nowrap;
+  white-space: normal;
   transition: background-color 150ms ease, color 150ms ease;
 }
 
@@ -267,8 +264,8 @@
 }
 
 .sb-nav-item:hover {
-  background: var(--sb-hover);
-  color: #0b4a3d;
+  background: #f1f8f5;
+  color: #075e54;
 }
 
 .dark .sb-nav-item:hover {
@@ -279,7 +276,7 @@
   background: var(--sb-active-bg);
   color: var(--sb-active-text);
   font-weight: 600;
-  box-shadow: 0 2px 8px rgba(11, 74, 61, 0.25);
+  box-shadow: none;
 }
 
 .sb-nav-item.is-active::before {
@@ -289,33 +286,68 @@
   top: 50%;
   transform: translateY(-50%);
   width: 3px;
-  height: 55%;
+  height: 60%;
   border-radius: 0 3px 3px 0;
-  background: #fff;
-  opacity: 0.9;
+  background: var(--sb-active-indicator);
+  opacity: 1;
 }
 
-/* Parent group highlighted while any child route is active */
-.sb-nav-item.is-parent-active {
-  background: var(--sb-parent-bg);
-  color: var(--sb-parent-text);
-  font-weight: 600;
+/* --- Coming soon entry (display-only) ------------------------------------ */
+.sb-nav-item.is-coming-soon {
+  color: #6b7280;
+  cursor: default;
 }
 
-.sb-nav-item.is-parent-active::before {
+.dark .sb-nav-item.is-coming-soon {
+  color: #94a3b8;
+}
+
+.sb-nav-item.is-coming-soon:hover {
+  background: #f8fafc;
+  color: #6b7280;
+}
+
+.dark .sb-nav-item.is-coming-soon:hover {
+  background: rgba(255, 255, 255, 0.04);
+  color: #94a3b8;
+}
+
+.sb-soon-badge {
+  margin-left: auto;
+  flex-shrink: 0;
+  padding: 2px 6px;
+  border: 1px solid #d7e3df;
+  border-radius: 999px;
+  background: #eef4f2;
+  color: #6b7280;
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 1.5;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.dark .sb-soon-badge {
+  border-color: rgba(92, 184, 168, 0.28);
+  background: rgba(11, 74, 61, 0.35);
+  color: #9fc9c0;
+}
+
+/* Collapsed rail: no room for the badge, so a small dot marks the entry. */
+.app-sidebar:not(.expanded) .sb-soon-badge {
+  display: none;
+}
+
+.app-sidebar:not(.expanded) .sb-nav-item.is-coming-soon::after {
   content: '';
   position: absolute;
-  left: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 3px;
-  height: 55%;
-  border-radius: 0 3px 3px 0;
-  background: var(--primary);
-}
-
-.dark .sb-nav-item.is-parent-active::before {
-  background: #5cb8a8;
+  top: 7px;
+  right: 9px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #94a3b8;
 }
 
 .sb-label {
@@ -327,210 +359,12 @@
   animation: sb-fade-in var(--sidebar-transition) ease;
 }
 
-.sb-label--flex {
-  flex: 1;
-  min-width: 0;
-  text-align: left;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* Long lifecycle names ("Mechanical Engineering Design", "Manufacturing
-   Execution Tracking") wrap instead of clipping — the row grows by one line. */
-.sb-nav-item .sb-label--flex {
+/* Flat module names wrap instead of clipping; the row grows by one line. */
+.sb-nav-item .sb-label {
   white-space: normal;
   line-height: 1.3;
-  overflow-wrap: break-word;
-}
-
-.sb-chevron-btn {
-  width: 20px;
-  height: 20px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.sb-group-chevron {
-  width: 16px;
-  height: 16px;
-  color: #9ca3af;
-  flex-shrink: 0;
-  transition: transform 200ms ease;
-}
-
-.sb-group-chevron.rotated {
-  transform: rotate(180deg);
-}
-
-.app-sidebar:not(.expanded) .sb-chevron-btn {
-  display: none;
-}
-
-/* Collapsible submenu — grid-row animation */
-.sb-group-children {
-  display: grid;
-  grid-template-rows: 0fr;
-  opacity: 0;
-  transition:
-    grid-template-rows var(--sidebar-transition) ease,
-    opacity var(--sidebar-transition) ease;
-}
-
-.sb-group-children-inner {
-  overflow: hidden;
-  min-height: 0;
-}
-
-.sb-group[data-open='true'] > .sb-group-children {
-  grid-template-rows: 1fr;
-  opacity: 1;
-}
-
-.app-sidebar:not(.expanded) .sb-group-children {
-  display: none;
-}
-
-.sb-subitem {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  /* The 40px indent comes OUT of the width (same as the reference ERP) so a
-     row's right-hand badge is never clipped by the group's overflow. */
-  width: calc(100% - 40px);
-  margin: 2px 0 2px 40px;
-  padding: 7px 12px;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  text-align: left;
-  font-size: 12.5px;
-  font-weight: 500;
-  color: #6b7280;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background-color 150ms ease, color 150ms ease;
-}
-
-.dark .sb-subitem {
-  color: #9ca3af;
-}
-
-.sb-subitem:hover {
-  background: var(--sb-hover);
-  color: #0b4a3d;
-}
-
-.dark .sb-subitem:hover {
-  color: #5cb8a8;
-}
-
-.sb-subitem.is-active {
-  background: var(--sb-leaf-active-bg);
-  color: #0b4a3d;
-  font-weight: 700;
-}
-
-.dark .sb-subitem.is-active {
-  color: #5cb8a8;
-}
-
-.sb-group {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.sb-group + .sb-group {
-  margin-top: 2px;
-}
-
-.sb-group-header {
-  flex-shrink: 0;
-}
-
-.sb-group-count {
-  align-items: center;
-  justify-content: center;
-  min-width: 18px;
-  height: 18px;
-  margin-left: auto;
-  padding: 0 5px;
-  border-radius: 999px;
-  background: #f1f5f3;
-  color: #64748b;
-  font-size: 9.5px;
-  font-weight: 700;
-  line-height: 1;
-  flex-shrink: 0;
-}
-
-.app-sidebar.expanded .sb-group-count {
-  display: inline-flex;
-}
-
-.dark .sb-group-count {
-  background: rgba(255, 255, 255, 0.07);
-  color: #94a3b8;
-}
-
-.sb-group-header .sb-chevron-btn {
-  margin-left: 2px;
-}
-
-.sb-subitem svg {
-  width: 14px;
-  height: 14px;
-  flex-shrink: 0;
-  color: #9ca3af;
-  transition: color 150ms ease;
-}
-
-.sb-subitem:hover svg,
-.sb-subitem.is-active svg {
-  color: #0b4a3d;
-}
-
-.dark .sb-subitem:hover svg,
-.dark .sb-subitem.is-active svg {
-  color: #5cb8a8;
-}
-
-.sb-subitem-label {
-  flex: 1;
-  min-width: 0;
   overflow-wrap: anywhere;
-  line-height: 1.35;
   text-align: left;
-  white-space: normal;
-}
-
-.sb-subitem.is-active {
-  box-shadow: inset 2px 0 0 #0b4a3d;
-}
-
-.dark .sb-subitem.is-active {
-  box-shadow: inset 2px 0 0 #5cb8a8;
-}
-
-.sb-subitem-badge {
-  flex-shrink: 0;
-  margin-left: auto;
-  padding: 2px 5px;
-  border-radius: 999px;
-  background: #fef3c7;
-  color: #b45309;
-  font-size: 8px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  line-height: 1.3;
-  text-transform: uppercase;
-}
-
-.dark .sb-subitem-badge {
-  background: rgba(180, 83, 9, 0.2);
-  color: #fbbf24;
 }
 
 .sb-empty {

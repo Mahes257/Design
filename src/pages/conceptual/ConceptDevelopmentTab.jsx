@@ -8,7 +8,6 @@ import {
   Filter,
   Lightbulb,
   Pencil,
-  Plus,
   RefreshCw,
   Scale,
   Trash2,
@@ -225,10 +224,7 @@ export default function ConceptDevelopmentTab() {
       width: 122,
       render: (row) =>
         row.designPlanId ? (
-          <Link
-            className="cell-id"
-            to={`/design-planning/design-plans/${row.designPlanId}/edit`}
-          >
+          <Link className="cell-id" to={`/projects/all-projects/${row.projectId}?tab=details`}>
             {row.designPlanId}
           </Link>
         ) : (
@@ -383,14 +379,6 @@ export default function ConceptDevelopmentTab() {
                 </DropdownItem>
               )}
             </Dropdown>
-            <Button
-              variant="secondary"
-              icon={Plus}
-              size="sm"
-              onClick={() => navigate('/conceptual-design/concept-creation')}
-            >
-              New Concept
-            </Button>
           </>
         }
         count={pageInfo}

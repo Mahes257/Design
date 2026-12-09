@@ -27,6 +27,9 @@ import {
   StatusBadge,
   Textarea,
 } from '../../components/common';
+import CollapsibleFormSection, { useRevealInvalidField } from '../../components/common/CollapsibleFormSection';
+import DraftStatusBar from '../../components/drafts/DraftStatusBar';
+import useAutoSaveDraft from '../../hooks/useAutoSaveDraft';
 import { useMechanical } from '../../context/MechanicalContext';
 import { useProjects } from '../../context/ProjectsContext';
 import { ENGINEERS, TODAY, formatDate } from '../../data/projectData';
@@ -129,15 +132,42 @@ export default function CalculationFormPage() {
   );
   const [attachments, setAttachments] = useState(() => editing?.attachments || []);
   const [openSections, setOpenSections] = useState({
-    info: true,
-    references: true,
-    inputs: true,
-    method: true,
-    results: true,
-    notes: true,
+    info: false,
+    references: false,
+    inputs: false,
+    method: false,
+    results: false,
+    notes: false,
   });
   const [errors, setErrors] = useState({});
+  useRevealInvalidField(errors);
   const [banner, setBanner] = useState(null);
+  const draft = useAutoSaveDraft({
+    moduleKey: 'mechanical-design',
+    formKey: 'calculation-create',
+    route: '/mechanical-design/design-calculations/new',
+    title: 'Calculation draft',
+    data: { form, inputs, results, attachments, formId },
+    enabled: !editing,
+    onRestore: (saved) => {
+      if (saved.form) setForm((previous) => ({ ...previous, ...saved.form }));
+      if (Array.isArray(saved.inputs)) setInputs(saved.inputs);
+      if (Array.isArray(saved.results)) setResults(saved.results);
+      setAttachments(Array.isArray(saved.attachments) ? saved.attachments : []);
+      if (saved.formId) setFormId(saved.formId);
+    },
+    onReset: () => {
+      setForm(initialForm(projects[0]?.id));
+      setInputs([
+        { key: 'in-1', label: '', value: '', unit: '' },
+        { key: 'in-2', label: '', value: '', unit: '' },
+      ]);
+      setResults([{ key: 'res-1', label: '', value: '', unit: '' }]);
+      setAttachments([]);
+      setErrors({});
+      setBanner(null);
+    },
+  });
 
   if (calcId && !editing) {
     return <Navigate to="/mechanical-design/design-calculations" replace />;
@@ -249,6 +279,7 @@ export default function CalculationFormPage() {
       return;
     }
     const id = persist('Draft');
+    if (!editing) draft.clearDraft();
     if (!editing) {
       navigate(`/mechanical-design/design-calculations/${id}/edit`, { replace: true });
       setBanner({ tone: 'success', message: `Draft ${id} saved. Complete the inputs and results, then save it.` });
@@ -262,7 +293,7 @@ export default function CalculationFormPage() {
     const next = validate(true);
     setErrors(next);
     if (Object.keys(next).length > 0) {
-      setOpenSections({ info: true, references: true, inputs: true, method: true, results: true, notes: true });
+      setOpenSections({ info: false, references: false, inputs: false, method: false, results: false, notes: false });
       setBanner({ tone: 'error', message: 'Complete the required calculation fields before saving.' });
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
@@ -270,35 +301,25 @@ export default function CalculationFormPage() {
     // Saving never auto-verifies: existing status is kept, new records stay Draft.
     const status = editing ? form.verificationStatus : 'Draft';
     const id = persist(status);
+    if (!editing) draft.clearDraft();
     navigate(
       continueAfter ? `/mechanical-design/design-calculations/${id}` : '/mechanical-design/design-calculations',
     );
   };
 
-  const sectionCard = (key, icon, title, subtitle, body) => {
-    const Icon = icon;
-    const open = openSections[key];
-    return (
-      <section className={`form-section-card${open ? ' is-open' : ''}`} key={key}>
-        <button
-          type="button"
-          className="form-section-head"
-          aria-expanded={open}
-          onClick={() => toggleSection(key)}
-        >
-          <span className="form-section-icon" aria-hidden="true">
-            <Icon />
-          </span>
-          <span className="form-section-text">
-            <strong>{title}</strong>
-            <span>{subtitle}</span>
-          </span>
-          <ChevronDown className="form-section-chevron" aria-hidden="true" />
-        </button>
-        {open && <div className="form-section-body">{body}</div>}
-      </section>
-    );
-  };
+  const sectionCard = (key, icon, title, subtitle, body) => (
+    <CollapsibleFormSection
+      key={key}
+      id={key}
+      icon={icon}
+      title={title}
+      description={subtitle}
+      open={Boolean(openSections[key])}
+      onToggle={() => toggleSection(key)}
+    >
+      {body}
+    </CollapsibleFormSection>
+  );
 
   return (
     <PageLayout
@@ -346,6 +367,8 @@ export default function CalculationFormPage() {
 
         <div className="mech-form-layout">
           <div className="mech-form-main">
+            <DraftStatusBar draft={draft} label="Calculation" />
+
             {sectionCard(
               'info',
               ClipboardList,

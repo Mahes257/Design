@@ -367,12 +367,6 @@ export default function InspectionRequirementsTab() {
         />
       </section>
 
-      <p className="mech-footnote">
-        This register defines inspection requirements only. Measured results, defect recording and quality
-        clearance stay in the Quality Control module; release authorization stays with Design Review &amp;
-        Approval.
-      </p>
-
       <Modal
         open={Boolean(submitTarget)}
         onClose={() => setSubmitTarget(null)}

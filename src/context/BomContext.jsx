@@ -35,7 +35,7 @@ function cloneItems(items = []) {
 function normalizeItem(item, index) {
   return {
     ...item,
-    itemNumber: item.itemNumber || String((index + 1) * 10),
+    itemNumber: String(index + 1),
     specification: item.specification || '',
     referenceDrawing: item.referenceDrawing || '',
     remarks: item.remarks || '',
@@ -152,7 +152,7 @@ export function BomProvider({ children }) {
         const items = cloneItems(source.items).map((item, index) => ({
           ...item,
           id: `BI-${newId.slice(-3)}-${String(index + 1).padStart(2, '0')}`,
-          itemNumber: String((index + 1) * 10),
+          itemNumber: String(index + 1),
         }));
         const duplicate = {
           ...source,

@@ -636,9 +636,6 @@ export default function RevisionReleaseTab() {
             />
             <Pagination page={(section === 'purchase' ? purchaseTable : productionTable).page} totalPages={Math.max(1, Math.ceil((section === 'purchase' ? purchaseTable : productionTable).sorted.length / (section === 'purchase' ? purchaseTable : productionTable).pageSize))} pageSize={(section === 'purchase' ? purchaseTable : productionTable).pageSize} pageInfo={(section === 'purchase' ? purchaseTable : productionTable).pageInfo} onPageChange={(section === 'purchase' ? purchaseTable : productionTable).setPage} onPageSizeChange={(size) => { const table = section === 'purchase' ? purchaseTable : productionTable; table.setPageSize(size); table.setPage(1); }} pageSizeOptions={[10, 25]} />
           </section>
-          <p className="mech-footnote">
-            Handovers are simulated local state. No Purchase or Production record is actually created by this module.
-          </p>
         </>
       )}
 
@@ -798,7 +795,7 @@ export default function RevisionReleaseTab() {
                 <tbody>
                   {(revisionView.items || []).map((item, index) => (
                     <tr key={item.id}>
-                      {snapshotColumns.isVisible('itemNo') && <td>{item.itemNumber || String((index + 1) * 10)}</td>}
+                      {snapshotColumns.isVisible('itemNo') && <td>{item.itemNumber || String(index + 1)}</td>}
                       {snapshotColumns.isVisible('partNumber') && <td>{item.partNumber}</td>}
                       {snapshotColumns.isVisible('name') && <td>{item.name}</td>}
                       {snapshotColumns.isVisible('qty') && <td>{item.qty}</td>}

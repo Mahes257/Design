@@ -210,7 +210,7 @@ export function OpenInCadDialog({
           ? 'Installed and available'
           : 'Not detected for this format';
       }
-      return 'Not installed on this computer';
+      return 'Not Installed on This Computer';
     }
     if (bridge.status === 'checking') return 'Installation status not detected';
     return 'Installation status not detected';
@@ -320,7 +320,9 @@ export function OpenInCadDialog({
 
   const launchIsCurrent = launch.appId && launch.appId === selected?.id;
   const busy = launch.state === 'launching';
-  const primaryLabel = selected ? `Open in ${selected.name}` : 'Select an application';
+  const primaryLabel = selected
+    ? `Open in ${selected.shortName || selected.name}`
+    : 'Select an application';
   const groups = [
     { key: 'native', title: 'Native format', apps: compatibility.nativeApps },
     { key: 'import', title: 'Import support', apps: compatibility.importApps },

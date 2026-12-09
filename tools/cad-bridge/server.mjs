@@ -35,6 +35,7 @@ import {
   BRIDGE_SERVICE,
   BRIDGE_VERSION,
   bridgeApplicationFor,
+  protocolLaunchUrl,
 } from './catalogue.mjs';
 
 const execFileAsync = promisify(execFile);
@@ -194,6 +195,59 @@ async function executableFromAppPaths(exeName) {
   return '';
 }
 
+/**
+ * Search an application's configured install roots for its executable.
+ *
+ * Some products (Autodesk Fusion 360) install below a build-hash folder and
+ * register no App Paths entry, so the registry alone cannot find them. The
+ * newest matching executable wins, which is the currently installed release.
+ */
+async function executableFromInstallRoots(application) {
+  if (!Array.isArray(application.installRoots) || application.installRoots.length === 0) {
+    return '';
+  }
+  const exeNames = application.executables.map((name) => name.toLowerCase());
+  const candidates = [];
+
+  const walk = async (directory, level) => {
+    let entries;
+    try {
+      entries = await fs.readdir(directory, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const full = path.join(directory, entry.name);
+      if (entry.isDirectory()) {
+        if (level < 1) await walk(full, level + 1);
+      } else if (entry.isFile() && exeNames.includes(entry.name.toLowerCase())) {
+        candidates.push(full);
+      }
+    }
+  };
+
+  for (const rawRoot of application.installRoots) {
+    const root = expandEnv(rawRoot);
+    if (!root || !path.isAbsolute(root)) continue;
+    await walk(root, 0);
+  }
+
+  let newest = '';
+  let newestTime = 0;
+  for (const candidate of candidates) {
+    try {
+      const stat = await fs.stat(candidate);
+      if (stat.isFile() && stat.mtimeMs >= newestTime) {
+        newest = candidate;
+        newestTime = stat.mtimeMs;
+      }
+    } catch {
+      // ignore an unreadable candidate
+    }
+  }
+  return newest;
+}
+
 async function executableFromApplicationHandler(exeName) {
   const output = await regQuery([
     'query',
@@ -339,6 +393,16 @@ async function detectApplication(application, uninstallRows) {
       };
     }
     attempts.push(exeName);
+  }
+
+  const fromInstallRoot = await executableFromInstallRoots(application);
+  if (fromInstallRoot) {
+    return {
+      applicationId: application.id,
+      executable: fromInstallRoot,
+      detectedBy: 'install-root',
+      exeName: path.basename(fromInstallRoot),
+    };
   }
 
   const fromOpenWith = await executableFromOpenWith(application);
@@ -542,7 +606,50 @@ function parseMultipart(buffer, contentType) {
 
 /* ----------------------------------------------------------------- launch */
 
+/**
+ * Hand the file to the registered protocol handler through the Windows shell.
+ * The URL is built here from the application catalogue, never from the caller.
+ */
+async function launchViaProtocol(application, filePath) {
+  const url = protocolLaunchUrl(application, path.resolve(filePath));
+  if (!url) {
+    return { opened: false, message: `${application.name} has no configured launch protocol.` };
+  }
+  try {
+    await execFileAsync('rundll32.exe', ['url.dll,FileProtocolHandler', url], {
+      timeout: 15000,
+      windowsHide: true,
+    });
+    return {
+      opened: true,
+      message: `The bridge handed the original file to the ${application.name} protocol handler.`,
+    };
+  } catch (error) {
+    return {
+      opened: false,
+      message:
+        error?.code === 'ENOENT'
+          ? `The Windows shell could not hand the file to ${application.name}.`
+          : error?.message || `The ${application.name} protocol handler did not accept the file.`,
+    };
+  }
+}
+
 async function launchFile(application, exePath, filePath) {
+  if (application.launch?.method === 'protocol') {
+    const protocolResult = await launchViaProtocol(application, filePath);
+    if (protocolResult.opened) return protocolResult;
+    // Fall back to the resolved executable only when the handler refused.
+    const fallback = await spawnFile(application, exePath, filePath);
+    if (!fallback.opened) {
+      fallback.message = `${protocolResult.message} ${fallback.message}`.trim();
+    }
+    return fallback;
+  }
+  return spawnFile(application, exePath, filePath);
+}
+
+async function spawnFile(application, exePath, filePath) {
   return new Promise((resolve) => {
     let child;
     try {

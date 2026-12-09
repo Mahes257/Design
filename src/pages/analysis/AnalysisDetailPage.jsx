@@ -240,7 +240,7 @@ export default function AnalysisDetailPage() {
             <Fact label="Validation Report Ref">{analysis.validationReportRef || 'Not linked'}</Fact>
             <Fact label="Related Observation">{analysis.relatedObservation || 'Not linked'}</Fact>
             <Fact label="Engineer">{analysis.engineer}</Fact>
-            <Fact label="Technical Reviewer">{analysis.reviewer}</Fact>
+            <Fact label="Simulation Engineer">{analysis.reviewer}</Fact>
             <Fact label="Created">{formatDate(analysis.created)}</Fact>
             <Fact label="Target">{analysis.target ? formatDate(analysis.target) : 'Not set'}</Fact>
             <Fact label="Attachments">{(analysis.attachments || []).length}</Fact>

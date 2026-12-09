@@ -220,7 +220,7 @@ export default function ManufacturingDetailPage() {
           ['Project', record.projectId],
           ['Part', record.partNumber],
           ['Responsible Engineer', record.engineer],
-          ['Technical Reviewer', record.reviewer],
+          ['Simulation Engineer', record.reviewer],
           ['Due Date', record.dueDate],
         ]}
         actions={
@@ -294,7 +294,7 @@ export default function ManufacturingDetailPage() {
             <Fact label="Revision">Rev {record.revision}</Fact>
             <Fact label="Status">{record.status}</Fact>
             <Fact label="Responsible Engineer">{record.engineer}</Fact>
-            <Fact label="Technical Reviewer">{record.reviewer}</Fact>
+            <Fact label="Simulation Engineer">{record.reviewer}</Fact>
             <Fact label="Record Date">{formatDate(record.recordDate)}</Fact>
             <Fact label="Due Date">{formatDate(record.dueDate)}</Fact>
           </div>

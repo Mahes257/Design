@@ -719,10 +719,6 @@ function WorkflowSection() {
   });
   return (
     <>
-      <div className="transfers-workflow-intro">
-        <div><span className="transfers-kicker">CPP · CPR · TV · CPO</span><h3>Purchase workflow tracking</h3><p>Track the labels exactly as provided. These are configurable local mock records, not actual Purchase workflow transactions.</p></div>
-        <div>{WORKFLOW_STAGES.map((stage) => <span key={stage} className="transfers-workflow-chip">{stage}</span>)}</div>
-      </div>
       <Toolbar
         left={<>
           <Select id="workflow-stage-filter" options={[{ value: 'All', label: 'All Stages' }, ...WORKFLOW_STAGES.map((value) => ({ value, label: value }))]} value={stageFilter} onChange={(event) => setStageFilter(event.target.value)} aria-label="Filter workflow stage" />

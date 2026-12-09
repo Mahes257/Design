@@ -25,6 +25,7 @@ import {
 import {
   Button,
   Card,
+  CollapsibleCard,
   DataTable,
   EmptyState,
   Input,
@@ -1395,14 +1396,17 @@ export default function SimulationWorkspaceTab() {
         </Card>
       )}
 
-      <Card className="sim-panel">
-        <header className="sim-panel-head">
-          <strong>CAD File Register</strong>
-          <span className="cell-muted">
-            {designId ? `${designModels.length} record${designModels.length === 1 ? '' : 's'} for this design revision` : 'Select a design'}
-          </span>
-        </header>
-        <div className="sim-panel-body">
+      <CollapsibleCard
+        className="sim-panel"
+        bodyClassName="sim-panel-body"
+        title="CAD File Register"
+        count={designModels.length}
+        meta={
+          designId
+            ? `record${designModels.length === 1 ? '' : 's'} for this design revision`
+            : 'Select a design'
+        }
+      >
           <DataTable
             columns={modelColumns}
             rows={designModels}
@@ -1436,19 +1440,19 @@ export default function SimulationWorkspaceTab() {
             }
             ariaLabel="Simulation CAD file register"
           />
-        </div>
-      </Card>
+      </CollapsibleCard>
 
-      <Card className="sim-panel">
-        <header className="sim-panel-head">
-          <strong>Inspection Observations</strong>
-          <div className="sim-panel-actions">
-            <Button icon={Plus} size="sm" onClick={() => setObservationModal({ mode: 'new' })} disabled={!designId}>
-              New Observation
-            </Button>
-          </div>
-        </header>
-        <div className="sim-panel-body">
+      <CollapsibleCard
+        className="sim-panel"
+        bodyClassName="sim-panel-body"
+        title="Inspection Observations"
+        count={designObservations.length}
+        actions={
+          <Button icon={Plus} size="sm" onClick={() => setObservationModal({ mode: 'new' })} disabled={!designId}>
+            New Observation
+          </Button>
+        }
+      >
           <DataTable
             columns={observationColumns}
             rows={designObservations}
@@ -1469,8 +1473,7 @@ export default function SimulationWorkspaceTab() {
             }
             ariaLabel="Inspection observations"
           />
-        </div>
-      </Card>
+      </CollapsibleCard>
 
       <ObservationModal
         key={observationModal?.id || observationModal?.mode || 'closed'}

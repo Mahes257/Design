@@ -2,8 +2,6 @@ import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRightLeft, Link2, X } from 'lucide-react';
 import { Button } from '../components/common';
-import { useCustomerEnquiries } from './CustomerEnquiryContext';
-import { useQuotationReview } from './QuotationReviewContext';
 import { useProjects } from './ProjectsContext';
 import { usePlanning } from './PlanningContext';
 import { useConcept } from './ConceptContext';
@@ -16,7 +14,6 @@ import { useApprovals } from './ApprovalsContext';
 import { useEngineeringRelease } from './EngineeringReleaseContext';
 import { useTransfers } from './TransfersContext';
 import { ENGINEERS, TODAY, addDays } from '../data/projectData';
-import { createEmptyQuotationForm, PROJECT_DELIVERABLES, projectDomainForCategory, suggestedProjectName } from '../data/quotationReviewData';
 import { newReviewChecklists } from '../data/approvalsData';
 
 const STORAGE_KEY = 'md-workflow-conversions-v1';
@@ -34,7 +31,6 @@ const WorkflowConversionContext = createContext(null);
 
 const TYPE_LABELS = {
   enquiry: 'Customer Enquiry',
-  quotation: 'Quotation',
   project: 'Project',
   plan: 'Design Plan',
   task: 'Design Task',
@@ -50,10 +46,7 @@ const TYPE_LABELS = {
 };
 
 const TARGET_PATHS = {
-  quotation: (id) => `/quotation-review/${id}`,
   project: (id) => `/projects/${id}`,
-  plan: () => '/design-planning',
-  task: () => '/design-planning/tasks-progress',
   design: () => '/mechanical-design/design-register',
   analysis: () => '/engineering-analysis',
   manufacturing: () => '/manufacturing-design/definition',
@@ -75,10 +68,8 @@ function suffix(id) {
 
 export function WorkflowConversionProvider({ children }) {
   const navigate = useNavigate();
-  const { enquiries, updateStatus: updateEnquiryStatus } = useCustomerEnquiries();
-  const { quotations, addQuotation, markConverted } = useQuotationReview();
   const { projects, nextProjectId, addProject, addMember, team } = useProjects();
-  const { plans, tasks, addPlan, addTask } = usePlanning();
+  const { plans, tasks, addTask } = usePlanning();
   const { concepts, addConcept, updateConcept } = useConcept();
   const { designs, parts, addDesign, nextDesignId } = useMechanical();
   const { analyses, addAnalysis, nextAnalysisId } = useAnalysis();
@@ -116,21 +107,9 @@ export function WorkflowConversionProvider({ children }) {
   const targetsFor = (type, record) => {
     if (!record) return [];
     const target = (key, label, enabled, reason = '') => ({ key, label, enabled, reason });
-    if (type === 'enquiry') {
-      const existingQuotation = quotations.some((row) => row.linkedEnquiryId === record.id) || Boolean(record.quotationRef);
-      return [
-        target('quotation', 'Create Quotation', ['Ready for Quotation', 'Quotation Prepared'].includes(record.status) && !existingQuotation && !hasTarget(type, record.id, 'quotation'), existingQuotation ? 'This enquiry already has a linked quotation.' : 'The enquiry must be Ready for Quotation first.'),
-      ];
-    }
-    if (type === 'quotation') {
-      return [target('project', 'Convert to Project', record.status === 'Accepted' && !record.convertedProjectId && !hasTarget(type, record.id, 'project'), 'Only an accepted quotation can initiate a project.')];
-    }
-    if (type === 'project') {
-      return [target('plan', 'Create Design Plan', !hasTarget(type, record.id, 'plan'), 'A design plan is already linked to this project.')];
-    }
-    if (type === 'plan') {
-      return [target('task', 'Create Design Task', !hasTarget(type, record.id, 'task'), 'A design task is already linked to this plan.')];
-    }
+    // Design planning is part of the project record now: there is no separate
+    // plan or task conversion from a project.
+    if (type === 'project' || type === 'plan') return [];
     if (type === 'concept') {
       return [target('design', 'Open Mechanical Design', record.status === 'Selected' && !hasTarget(type, record.id, 'design'), record.status === 'Selected' ? 'A mechanical design is already linked to this concept.' : 'Select the concept before starting detailed design.')];
     }
@@ -178,62 +157,6 @@ export function WorkflowConversionProvider({ children }) {
     if (hasTarget(type, source.id, targetKey)) return { error: 'This record has already been converted to that destination.' };
 
     try {
-      if (targetKey === 'quotation') {
-        const form = createEmptyQuotationForm(source);
-        const result = addQuotation({ ...form, status: 'Draft', linkedEnquiryId: source.id });
-        if (result?.error) return { error: result.error };
-        if (source.status !== 'Quotation Prepared') {
-          const statusResult = updateEnquiryStatus(source.id, 'Quotation Prepared', { quotationRef: result.id, note: `Quotation ${result.id} created from this enquiry.` });
-          if (statusResult?.error) return { error: statusResult.error };
-        }
-        pushLink({ sourceType: type, sourceId: source.id, targetType: 'quotation', targetId: result.id, label: 'Enquiry converted to quotation' });
-        return { targetId: result.id, targetType: 'quotation', message: `${result.id} created from ${source.id}.` };
-      }
-
-      if (targetKey === 'project') {
-        const projectId = nextProjectId();
-        const domain = projectDomainForCategory(source.customerCategory || '');
-        const project = {
-          id: projectId, name: suggestedProjectName(source), reference: source.quotationRef,
-          customer: source.customerName || 'Customer', product: source.productConfiguration.split('—')[0].trim() || source.productConfiguration,
-          description: `Project initiated from accepted quotation ${source.quotationRef} (Rev ${source.revision}) against customer enquiry ${source.linkedEnquiryId}. ${source.preliminarySpecifications}`,
-          domain, scope: `Engineering delivery for ${source.productConfiguration}. Technical basis accepted through quotation ${source.quotationRef}.`,
-          technicalRequirements: source.preliminarySpecifications, constraints: source.materialAssumptions,
-          expectedDeliverables: PROJECT_DELIVERABLES.join(', '), type: 'New Design', priority: source.priority || 'Medium',
-          manager: 'R. Kulkarni', reviewer: source.review?.assignedReviewer || 'N. Joshi', analysisEngineer: 'A. Iyer',
-          manufacturingEngineer: 'K. Pillai', engineers: [source.engineeringOwner, source.review?.assignedReviewer].filter(Boolean),
-          members: [], deliverables: PROJECT_DELIVERABLES, start: TODAY, target: source.targetDeliveryEstimate || addDays(TODAY, 90),
-          progress: 0, status: 'New Request', delayed: false, archived: false, attachments: 0, attachmentFiles: [],
-          sourceEnquiryId: source.linkedEnquiryId, sourceQuotationId: source.quotationRef, sourceQuotationRevision: source.revision,
-          sourceQuotationInternalId: source.id, cprReference: '', cprStatus: 'Not Started', cprOwner: '', cprReviewDate: '', cprNotes: '',
-        };
-        addProject(project);
-        const highest = team.reduce((max, member) => Math.max(max, Number(String(member.id).split('-').pop()) || 100), 100);
-        [{ name: project.manager, role: 'Project Manager' }, { name: source.review?.assignedReviewer, role: 'Technical Reviewer' }, { name: source.engineeringOwner, role: 'Design Engineer' }]
-          .filter((member, index, list) => member.name && list.findIndex((row) => row.name === member.name) === index)
-          .forEach((member, index) => addMember({ id: `TM-${highest + index + 1}`, name: member.name, role: member.role, discipline: domain, projectId, responsibilities: `${member.role} for ${project.name}`, allocation: member.role === 'Project Manager' ? 40 : 50 }));
-        const marked = markConverted(source.id, projectId);
-        if (marked?.error) return { error: marked.error };
-        pushLink({ sourceType: type, sourceId: source.id, targetType: 'project', targetId: projectId, label: 'Accepted quotation converted to project' });
-        return { targetId: projectId, targetType: 'project', message: `${projectId} created from ${source.id}.` };
-      }
-
-      if (targetKey === 'plan') {
-        const nextPlanNumber = plans.reduce((max, row) => Math.max(max, Number(suffix(row.id)) || 0), 0) + 1;
-        const plan = { id: `DPL-2026-${String(nextPlanNumber).padStart(3, '0')}`, projectId: source.id, name: `${source.name} Design Plan`, owner: source.manager || ENGINEERS[0], start: TODAY, due: addDays(TODAY, 90), status: 'Draft', notes: `Created from project ${source.id}.` };
-        addPlan(plan);
-        pushLink({ sourceType: type, sourceId: source.id, targetType: 'plan', targetId: plan.id, label: 'Project converted to design plan' });
-        return { targetId: plan.id, targetType: 'plan', message: `${plan.id} created from ${source.id}.` };
-      }
-
-      if (targetKey === 'task') {
-        const design = designs.find((row) => row.projectId === source.projectId);
-        const task = { id: `TSK-${2100 + tasks.length + 1}`, name: `${source.name.replace(/ Design Plan$/i, '')} Design Task`, projectId: source.projectId, designId: design?.id || '', discipline: 'Machine Design', engineer: source.owner || ENGINEERS[0], start: source.start || TODAY, due: source.due || addDays(TODAY, 21), priority: 'Medium', dependencies: [], progress: 0, status: 'Not Started', effort: 24, notes: `Created from design plan ${source.id}.` };
-        addTask(task);
-        pushLink({ sourceType: type, sourceId: source.id, targetType: 'task', targetId: task.id, label: 'Design plan converted to design task' });
-        return { targetId: task.id, targetType: 'task', message: `${task.id} created from ${source.id}.` };
-      }
-
       if (targetKey === 'design') {
         const id = nextDesignId();
         const design = { id, name: `${source.name} Mechanical Design`, projectId: source.projectId, conceptId: source.id, description: source.description || `Detailed design from ${source.name}.`, category: 'Mechanisms', domain: 'Machine Design', owner: source.createdBy || ENGINEERS[0], engineer: source.createdBy || ENGINEERS[0], reviewer: 'N. Joshi', priority: 'Medium', scope: source.preliminarySpecifications || source.designObjectives || '', target: addDays(TODAY, 60), status: 'In Design', revision: 'A', created: TODAY, revisions: [], documents: [], activity: [], linkedPartIds: [], linkedAssemblyIds: [], tech: { material: source.materialSelection || '', designNotes: source.technicalNotes || '', loadInfo: '', shaftDiameter: '', shaftLength: '', rotationalSpeed: '', gearRatio: '', bearingType: '', componentType: '' }, technicalNotes: source.technicalNotes || '', cadRef: '' };
@@ -382,7 +305,7 @@ export function WorkflowConversionProvider({ children }) {
     }),
     // The conversion functions close over the live provider state; rebuild when it changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [links, enquiries, quotations, projects, plans, tasks, concepts, designs, analyses, boms, drawings, reviews, changes, transfers],
+    [links, projects, plans, tasks, concepts, designs, analyses, boms, drawings, reviews, changes, transfers],
   );
 
   const targets = dialog?.record ? targetsFor(dialog.type, dialog.record) : [];

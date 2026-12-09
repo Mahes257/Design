@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -8,6 +8,7 @@ import {
   ArrowUp,
   CheckCircle2,
   ClipboardList,
+  Columns3,
   FileText,
   Layers,
   Paperclip,
@@ -27,6 +28,8 @@ import {
   Select,
   Textarea,
 } from '../../components/common';
+import DraftStatusBar from '../../components/drafts/DraftStatusBar';
+import useAutoSaveDraft from '../../hooks/useAutoSaveDraft';
 import { useBom } from '../../context/BomContext';
 import { useMechanical } from '../../context/MechanicalContext';
 import { useManufacturing } from '../../context/ManufacturingContext';
@@ -35,21 +38,16 @@ import { useProjects } from '../../context/ProjectsContext';
 import { addDays, formatDate, TODAY } from '../../data/bomData';
 import { BOM_STATUSES, BOM_TYPES, ENGINEERS, MAKE_BUY, REVIEWERS, UNITS, assemblyLabel, designForProject, statusTone } from '../../data/bomData';
 import { StatusBadge } from '../../components/common';
+import CollapsibleFormSection, { useRevealInvalidField } from '../../components/common/CollapsibleFormSection';
 import { AttachmentList, Toast, money, useToast } from './bomUi';
+import useBomItemColumns from '../../hooks/useBomItemColumns';
+import BomItemColumnsDrawer from './BomItemColumnsDrawer';
 
-function Section({ icon: Icon, title, subtitle, badge, children }) {
+function Section({ icon, title, subtitle, badge, children }) {
   return (
-    <section className="form-section-card is-open">
-      <div className="form-section-head">
-        <span className="form-section-icon" aria-hidden="true"><Icon /></span>
-        <span className="form-section-text">
-          <strong>{title}</strong>
-          <span>{subtitle}</span>
-        </span>
-        {badge != null && <span className="mech-aside-count">{badge}</span>}
-      </div>
-      <div className="form-section-body">{children}</div>
-    </section>
+    <CollapsibleFormSection icon={icon} title={title} description={subtitle} badge={badge}>
+      {children}
+    </CollapsibleFormSection>
   );
 }
 
@@ -75,7 +73,7 @@ function itemsWithIds(items, bomId) {
   return items.map((row, index) => ({
     ...row,
     id: row.id || `BI-${bomId.slice(-3)}-${String(index + 1).padStart(2, '0')}`,
-    itemNumber: row.itemNumber || String((index + 1) * 10),
+    itemNumber: String(index + 1),
   }));
 }
 
@@ -88,6 +86,8 @@ export default function BomFormPage() {
   const { drawings } = useCad();
   const { projects } = useProjects();
   const { toast, showToast, clearToast } = useToast();
+  const columnConfig = useBomItemColumns();
+  const [columnsOpen, setColumnsOpen] = useState(false);
 
   const editing = bomId ? boms.find((row) => row.id === bomId) : null;
   const [formId] = useState(() => editing?.id || nextBomId());
@@ -113,16 +113,34 @@ export default function BomFormPage() {
     ],
   }));
   const [items, setItems] = useState(() =>
-    (editing?.items?.length ? editing.items : [{ ...EMPTY_ITEM }]).map((row) => ({
+    (editing?.items?.length ? editing.items : []).map((row, index) => ({
       ...EMPTY_ITEM,
       ...row,
       qty: String(row.qty ?? '1'),
       unitCost: String(row.unitCost ?? '0'),
+      itemNumber: String(index + 1),
     })),
   );
   const [errors, setErrors] = useState({});
+  useRevealInvalidField(errors);
   const [dirty, setDirty] = useState(false);
   const [cancelPrompt, setCancelPrompt] = useState(false);
+  const [draftBlank] = useState(() => ({ form, items }));
+  const draft = useAutoSaveDraft({
+    moduleKey: 'bom-cost',
+    formKey: 'bom-create',
+    route: '/bom-cost/bom/new',
+    title: 'BOM draft',
+    data: { form, items },
+    enabled: !editing,
+    onRestore: (saved) => {
+      if (saved.form) setForm((previous) => ({ ...previous, ...saved.form }));
+      if (Array.isArray(saved.items)) setItems(saved.items);
+    },
+    onReset: () => {
+      setForm(draftBlank.form); setItems(draftBlank.items); setErrors({});
+    },
+  });
 
   const projectParts = useMemo(() => parts.filter((part) => !form.projectId || part.projectId === form.projectId), [parts, form.projectId]);
   const projectAssemblies = useMemo(() => assemblies.filter((assembly) => !form.projectId || assembly.projectId === form.projectId), [assemblies, form.projectId]);
@@ -195,6 +213,230 @@ export default function BomFormPage() {
     );
   };
 
+  /* Item No. is a display sequence: it always follows the current row order. */
+  const renumberItems = (rows) =>
+    rows.map((row, index) => ({ ...row, itemNumber: String(index + 1) }));
+
+  const addItem = () => {
+    setDirty(true);
+    setItems((previous) => renumberItems([...previous, { ...EMPTY_ITEM, customFields: {} }]));
+  };
+
+  const removeItem = (index) => {
+    setDirty(true);
+    setItems((previous) => renumberItems(previous.filter((_, rowIndex) => rowIndex !== index)));
+  };
+
+  const moveItem = (index, offset) => {
+    setDirty(true);
+    setItems((previous) => {
+      const rows = [...previous];
+      const target = index + offset;
+      if (target < 0 || target >= rows.length) return previous;
+      [rows[index], rows[target]] = [rows[target], rows[index]];
+      return renumberItems(rows);
+    });
+  };
+
+  const setCustomField = (index, columnId, value) => {
+    setDirty(true);
+    setItems((previous) =>
+      previous.map((row, rowIndex) =>
+        rowIndex === index
+          ? { ...row, customFields: { ...(row.customFields || {}), [columnId]: value } }
+          : row,
+      ),
+    );
+  };
+
+  const deleteItemColumn = (columnId) => {
+    columnConfig.removeColumn(columnId);
+    setDirty(true);
+    setItems((previous) =>
+      previous.map((row) => {
+        if (!row.customFields || !(columnId in row.customFields)) return row;
+        const next = { ...row.customFields };
+        delete next[columnId];
+        return { ...row, customFields: next };
+      }),
+    );
+  };
+
+  const visibleItemColumns = columnConfig.visibleColumns;
+  const actionsWidth = 92;
+  const itemGridStyle = {
+    gridTemplateColumns: [
+      ...visibleItemColumns.map((column) => `${column.width || 120}px`),
+      `${actionsWidth}px`,
+    ].join(' '),
+  };
+
+  const textPlaceholders = {
+    name: 'Part name / description',
+    material: 'Material',
+    specification: 'Specification',
+    partRevision: 'Rev',
+    referenceDrawing: 'Drawing reference',
+    remarks: 'Remarks',
+  };
+
+  const renderItemCell = (column, row, index) => {
+    const label = `${column.name} for item ${index + 1}`;
+    let content;
+    if (column.system) {
+      switch (column.key) {
+        case 'itemNo':
+          content = <span className="bom-item-number" aria-label={label}>{index + 1}</span>;
+          break;
+        case 'lineTotal':
+          content = (
+            <span className="bom-item-total">
+              {money(Number(row.qty || 0) * Number(row.unitCost || 0))}
+            </span>
+          );
+          break;
+        case 'partNumber':
+          content = (
+            <input
+              className="form-input"
+              list="bom-part-options"
+              value={row.partNumber}
+              placeholder="Part number"
+              aria-label={label}
+              onChange={(event) => setItem(index, 'partNumber', event.target.value)}
+            />
+          );
+          break;
+        case 'assemblyId':
+          content = (
+            <select
+              className="form-select"
+              value={row.assemblyId || ''}
+              aria-label={label}
+              onChange={(event) => setItem(index, 'assemblyId', event.target.value)}
+            >
+              <option value="">{form.assemblyId ? 'Use BOM assembly' : 'No assembly'}</option>
+              {projectAssemblies.map((assembly) => (
+                <option key={assembly.id} value={assembly.id}>{assembly.number}</option>
+              ))}
+            </select>
+          );
+          break;
+        case 'uom':
+          content = (
+            <select
+              className="form-select"
+              value={row.uom}
+              aria-label={label}
+              onChange={(event) => setItem(index, 'uom', event.target.value)}
+            >
+              {UNITS.map((unit) => <option key={unit} value={unit}>{unit}</option>)}
+            </select>
+          );
+          break;
+        case 'makeBuy':
+          content = (
+            <select
+              className="form-select"
+              value={row.makeBuy}
+              aria-label={label}
+              onChange={(event) => setItem(index, 'makeBuy', event.target.value)}
+            >
+              {MAKE_BUY.map((value) => <option key={value} value={value}>{value}</option>)}
+            </select>
+          );
+          break;
+        case 'qty':
+        case 'unitCost':
+          content = (
+            <input
+              className="form-input"
+              type="number"
+              min="0"
+              step={column.key === 'qty' ? '0.01' : undefined}
+              value={row[column.key]}
+              aria-label={label}
+              onChange={(event) => setItem(index, column.key, event.target.value)}
+            />
+          );
+          break;
+        default:
+          content = (
+            <input
+              className="form-input"
+              value={row[column.key] || ''}
+              placeholder={textPlaceholders[column.key] || column.name}
+              aria-label={label}
+              onChange={(event) => setItem(index, column.key, event.target.value)}
+            />
+          );
+      }
+    } else {
+      const stored = row.customFields?.[column.id];
+      const value = stored == null ? '' : stored;
+      const update = (next) => setCustomField(index, column.id, next);
+      if (column.type === 'checkbox') {
+        content = (
+          <input
+            type="checkbox"
+            className="bom-item-check"
+            checked={value === 'Yes'}
+            aria-label={label}
+            onChange={(event) => update(event.target.checked ? 'Yes' : '')}
+          />
+        );
+      } else if (column.type === 'dropdown') {
+        content = (
+          <select
+            className="form-select"
+            value={value}
+            aria-label={label}
+            onChange={(event) => update(event.target.value)}
+          >
+            <option value="">Select</option>
+            {column.options.map((option) => (
+              <option key={option} value={option}>{option}</option>
+            ))}
+          </select>
+        );
+      } else if (column.type === 'date') {
+        content = (
+          <input
+            className="form-input"
+            type="date"
+            value={value}
+            aria-label={label}
+            onChange={(event) => update(event.target.value)}
+          />
+        );
+      } else if (column.type === 'number') {
+        content = (
+          <input
+            className="form-input"
+            type="number"
+            value={value}
+            aria-label={label}
+            onChange={(event) => update(event.target.value)}
+          />
+        );
+      } else {
+        content = (
+          <input
+            className="form-input"
+            value={value}
+            aria-label={label}
+            onChange={(event) => update(event.target.value)}
+          />
+        );
+      }
+    }
+    return (
+      <div className="bom-item-cell" key={column.id}>
+        {content}
+      </div>
+    );
+  };
+
   const validate = () => {
     const next = {};
     if (!form.name.trim()) next.name = 'BOM name is required.';
@@ -206,8 +448,6 @@ export default function BomFormPage() {
     if (badRow !== -1) next.items = `Item ${badRow + 1} needs a part number and a quantity greater than zero.`;
     const badCostRow = rows.findIndex((row) => Number(row.unitCost) < 0);
     if (badCostRow !== -1) next.items = `Item ${badCostRow + 1} unit cost cannot be negative.`;
-    const itemNumbers = rows.map((row) => String(row.itemNumber || '').trim()).filter(Boolean);
-    if (new Set(itemNumbers).size !== itemNumbers.length) next.items = 'Item numbers must be unique within the BOM.';
     setErrors(next);
     return Object.keys(next).length === 0;
   };
@@ -237,6 +477,7 @@ export default function BomFormPage() {
       saveBomItems(formId, rows, form.engineer);
       showToast(`${formId} ${status === 'Draft' ? 'saved as draft' : 'saved'}.`);
     } else {
+      if (!editing) draft.clearDraft();
       addBom({
         ...payload,
         changeHistory: [{ id: `CH-${Date.now()}`, at: TODAY, by: form.engineer, action: 'BOM created', description: `${rows.length} BOM item(s) compiled from approved parts.` }],
@@ -303,6 +544,8 @@ export default function BomFormPage() {
       <form className="project-form-page" onSubmit={(event) => { event.preventDefault(); persist(form.status === 'Draft' ? 'Draft' : 'In Progress', 'detail'); }} noValidate>
         <div className="mech-form-layout">
           <div className="mech-form-main">
+<DraftStatusBar draft={draft} label="BOM" />
+
             <Section icon={FileText} title="1. BOM Information" subtitle="Identification, project, ownership and status">
               <div className="form-grid">
                 <div className="form-field">
@@ -346,48 +589,61 @@ export default function BomFormPage() {
               {duplicateParts.length > 0 && (
                 <p className="form-hint"><AlertTriangle aria-hidden="true" /> Repeated part/assembly/revision rows detected. This is allowed for hierarchical assemblies; confirm the quantities are intentional.</p>
               )}
+              <div className="bom-items-toolbar">
+                <span className="bom-items-count">
+                  Total Items: <strong>{items.length}</strong>
+                </span>
+                <div className="bom-items-toolbar-actions">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    icon={Columns3}
+                    onClick={() => setColumnsOpen(true)}
+                  >
+                    Manage Columns
+                  </Button>
+                  <Button variant="secondary" size="sm" icon={Plus} onClick={addItem}>
+                    Add Item
+                  </Button>
+                </div>
+              </div>
+              {items.length === 0 ? (
+                <div className="bom-items-empty">
+                  <ClipboardList aria-hidden="true" />
+                  <strong>No BOM items added yet.</strong>
+                  <span>Add the first part, material or purchased reference to this BOM.</span>
+                  <Button variant="secondary" size="sm" icon={Plus} onClick={addItem}>
+                    Add Item
+                  </Button>
+                </div>
+              ) : (
               <div className="bom-item-list">
-                <div className="bom-item-head" aria-hidden="true">
-                  <span>Item No.</span><span>Part Number</span><span>Part Name / Description</span><span>Assembly</span><span>Qty</span><span>UOM</span><span>Material</span><span>Specification</span><span>Part Rev</span><span>Make / Buy</span><span>Ref. Drawing</span><span>Unit Cost</span><span>Line Total</span><span>Remarks</span><span /><span /><span />
+                <div className="bom-item-head" style={itemGridStyle}>
+                  {visibleItemColumns.map((column) => (
+                    <span className="bom-item-head-cell" key={column.id}>
+                      {column.name}
+                    </span>
+                  ))}
+                  <span className="bom-item-head-actions">Actions</span>
                 </div>
                 {items.map((row, index) => (
-                  <div className="bom-item-row" key={row.id || `item-${index}`}>
-                    <input className="form-input" value={row.itemNumber || String((index + 1) * 10)} aria-label={`Item ${index + 1} item number`} onChange={(event) => setItem(index, 'itemNumber', event.target.value)} />
-                    <input className="form-input" list="bom-part-options" value={row.partNumber} placeholder="Part number" aria-label={`Item ${index + 1} part number`} onChange={(event) => setItem(index, 'partNumber', event.target.value)} />
-                    <input className="form-input" value={row.name} placeholder="Part name / description" aria-label={`Item ${index + 1} name`} onChange={(event) => setItem(index, 'name', event.target.value)} />
-                    <select className="form-select" value={row.assemblyId || ''} aria-label={`Item ${index + 1} assembly`} onChange={(event) => setItem(index, 'assemblyId', event.target.value)}>
-                      <option value="">{form.assemblyId ? 'Use BOM assembly' : 'No assembly'}</option>
-                      {projectAssemblies.map((assembly) => <option key={assembly.id} value={assembly.id}>{assembly.number}</option>)}
-                    </select>
-                    <input className="form-input" type="number" min="0" step="0.01" value={row.qty} aria-label={`Item ${index + 1} quantity`} onChange={(event) => setItem(index, 'qty', event.target.value)} />
-                    <select className="form-select" value={row.uom} aria-label={`Item ${index + 1} unit`} onChange={(event) => setItem(index, 'uom', event.target.value)}>
-                      {UNITS.map((unit) => <option key={unit} value={unit}>{unit}</option>)}
-                    </select>
-                    <input className="form-input" value={row.material} placeholder="Material" aria-label={`Item ${index + 1} material`} onChange={(event) => setItem(index, 'material', event.target.value)} />
-                    <input className="form-input" value={row.specification} placeholder="Specification" aria-label={`Item ${index + 1} specification`} onChange={(event) => setItem(index, 'specification', event.target.value)} />
-                    <input className="form-input" value={row.partRevision} aria-label={`Item ${index + 1} part revision`} onChange={(event) => setItem(index, 'partRevision', event.target.value)} />
-                    <select className="form-select" value={row.makeBuy} aria-label={`Item ${index + 1} make or buy`} onChange={(event) => setItem(index, 'makeBuy', event.target.value)}>
-                      {MAKE_BUY.map((value) => <option key={value} value={value}>{value}</option>)}
-                    </select>
-                    <input className="form-input" value={row.referenceDrawing} placeholder="Drawing reference" aria-label={`Item ${index + 1} reference drawing`} onChange={(event) => setItem(index, 'referenceDrawing', event.target.value)} />
-                    <input className="form-input" type="number" min="0" value={row.unitCost} aria-label={`Item ${index + 1} estimated unit cost`} onChange={(event) => setItem(index, 'unitCost', event.target.value)} />
-                    <span className="bom-item-total">{money(Number(row.qty || 0) * Number(row.unitCost || 0))}</span>
-                    <input className="form-input" value={row.remarks} placeholder="Remarks" aria-label={`Item ${index + 1} remarks`} onChange={(event) => setItem(index, 'remarks', event.target.value)} />
-                    <button type="button" className="icon-btn" aria-label={`Move item ${index + 1} up`} disabled={index === 0} onClick={() => { setDirty(true); setItems((previous) => { const rows = [...previous]; [rows[index - 1], rows[index]] = [rows[index], rows[index - 1]]; return rows.map((entry, rowIndex) => ({ ...entry, itemNumber: String((rowIndex + 1) * 10) })); }); }}>
-                      <ArrowUp aria-hidden="true" />
-                    </button>
-                    <button type="button" className="icon-btn" aria-label={`Move item ${index + 1} down`} disabled={index === items.length - 1} onClick={() => { setDirty(true); setItems((previous) => { const rows = [...previous]; [rows[index + 1], rows[index]] = [rows[index], rows[index + 1]]; return rows.map((entry, rowIndex) => ({ ...entry, itemNumber: String((rowIndex + 1) * 10) })); }); }}>
-                      <ArrowDown aria-hidden="true" />
-                    </button>
-                    <button type="button" className="icon-btn" aria-label={`Remove item ${index + 1}`} onClick={() => { setDirty(true); setItems((previous) => (previous.length === 1 ? [{ ...EMPTY_ITEM }] : previous.filter((_, rowIndex) => rowIndex !== index))); }}>
-                      <Trash2 aria-hidden="true" />
-                    </button>
+                  <div className="bom-item-row" key={row.id || `item-${index}`} style={itemGridStyle}>
+                    {visibleItemColumns.map((column) => renderItemCell(column, row, index))}
+                    <div className="bom-item-actions">
+                      <button type="button" className="icon-btn" aria-label={`Move item ${index + 1} up`} disabled={index === 0} onClick={() => moveItem(index, -1)}>
+                        <ArrowUp aria-hidden="true" />
+                      </button>
+                      <button type="button" className="icon-btn" aria-label={`Move item ${index + 1} down`} disabled={index === items.length - 1} onClick={() => moveItem(index, 1)}>
+                        <ArrowDown aria-hidden="true" />
+                      </button>
+                      <button type="button" className="icon-btn" aria-label={`Remove item ${index + 1}`} onClick={() => removeItem(index)}>
+                        <Trash2 aria-hidden="true" />
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
-              <Button variant="secondary" size="sm" icon={Plus} onClick={() => { setDirty(true); setItems((previous) => [...previous, { ...EMPTY_ITEM }]); }}>
-                Add BOM Item
-              </Button>
+              )}
               <p className="form-hint">
                 Type an approved part number to pull its name, material, revision and assembly. Each item can be
                 mapped to a project assembly; items without one use the BOM assembly. Unit cost is an estimate used
@@ -487,6 +743,18 @@ export default function BomFormPage() {
       >
         <p className="dash-modal-note">Anything typed since the last save will be lost.</p>
       </Modal>
+
+      <BomItemColumnsDrawer
+        open={columnsOpen}
+        onClose={() => setColumnsOpen(false)}
+        columns={columnConfig.columns}
+        onAdd={columnConfig.addColumn}
+        onUpdate={columnConfig.updateColumn}
+        onDelete={deleteItemColumn}
+        onToggle={columnConfig.toggleColumn}
+        onMove={columnConfig.moveColumn}
+        onReorder={columnConfig.reorderColumn}
+      />
 
       <Toast toast={toast} onClose={clearToast} />
     </PageLayout>

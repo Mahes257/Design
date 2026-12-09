@@ -8,7 +8,6 @@ import {
   PageLayout,
 } from '../../components/common';
 import { DASHBOARD, MODULES } from '../../config/navigation';
-import QuotationCommercialTab from './QuotationCommercialTab';
 import RequestRegisterTab from './RequestRegisterTab';
 import TechnicalAssessmentTab from './TechnicalAssessmentTab';
 
@@ -18,9 +17,7 @@ const TAB_SUBTITLES = {
   'request-register':
     'One register for customer, R&D / PDE, service and inter-department requirements.',
   'technical-assessment':
-    'Review the requirement, resolve clarifications, assess feasibility and record the technical decision.',
-  'quotation-commercial':
-    'Quotation and commercial review for customer requests only. Other sources skip this stage.',
+    'Review the requirement, resolve clarifications, assess feasibility, record the technical decision and convert the approved assessment into a project.',
 };
 
 function activeTab(pathname) {
@@ -35,8 +32,8 @@ function activeTab(pathname) {
 /**
  * Module 01 — Enquiry & Request Management.
  *
- * Four horizontal tabs over one register. The legacy customer enquiry routes
- * and the existing quotation register keep working (see App routes).
+ * Two horizontal tabs over one register. A request flows from the register to
+ * technical assessment and then to a project (see App routes).
  */
 export default function EnquiryRequestModulePage() {
   const { pathname } = useLocation();
@@ -79,7 +76,6 @@ export default function EnquiryRequestModulePage() {
     >
       {tab.key === 'request-register' && <RequestRegisterTab />}
       {tab.key === 'technical-assessment' && <TechnicalAssessmentTab />}
-      {tab.key === 'quotation-commercial' && <QuotationCommercialTab />}
     </PageLayout>
   );
 }

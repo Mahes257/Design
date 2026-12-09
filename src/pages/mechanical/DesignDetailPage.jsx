@@ -87,6 +87,8 @@ export default function DesignDetailPage() {
   const project = projects.find((row) => row.id === design.projectId);
   const concept = concepts.find((row) => row.id === design.conceptId);
   const techFields = techFieldsForDomain(design.domain);
+  // Domains without a technical field set have no Technical Details tab.
+  const tabs = TABS.filter((row) => row.key !== 'technical' || techFields.length > 0);
 
   const partColumns = [
     { key: 'partNumber', label: 'Part Number', width: 120, render: (row) => <span className="cell-id">{row.partNumber}</span> },
@@ -135,7 +137,7 @@ export default function DesignDetailPage() {
           ['Project', `${design.projectId} · ${project?.name || 'Unassigned'}`],
           ['Design Owner', design.owner],
           ['Design Engineer', design.engineer],
-          ['Technical Reviewer', design.reviewer],
+          ['Simulation Engineer', design.reviewer],
           ['Target Date', formatDate(design.target)],
           ['CAD Reference', design.cadRef],
         ]}
@@ -161,7 +163,7 @@ export default function DesignDetailPage() {
         }
       />
       <div className="mech-detail-card">
-        <Tabs items={TABS} activeKey={tab} onChange={setTab} ariaLabel="Design details sections" />
+        <Tabs items={tabs} activeKey={tab} onChange={setTab} ariaLabel="Design details sections" />
 
         <div className="mech-detail-body">
           {tab === 'overview' && (
@@ -182,7 +184,7 @@ export default function DesignDetailPage() {
                 <Fact label="Selected Concept">
                   {design.conceptId
                     ? `${design.conceptId}${concept ? ` · ${concept.name}` : ''}`
-                    : 'Not linked'}
+                    : 'No concept linked'}
                 </Fact>
                 <Fact label="Customer / Department">
                   {project?.customer || project?.department || 'Not captured'}
@@ -192,7 +194,7 @@ export default function DesignDetailPage() {
                 <Fact label="Product">{project?.product}</Fact>
                 <Fact label="Design Owner">{design.owner}</Fact>
                 <Fact label="Assigned Engineer">{design.engineer}</Fact>
-                <Fact label="Technical Reviewer">{design.reviewer}</Fact>
+                <Fact label="Simulation Engineer">{design.reviewer}</Fact>
                 <Fact label="Created">{formatDate(design.created)}</Fact>
                 <Fact label="Last Updated">{formatDate(design.updatedAt || design.created)}</Fact>
                 <Fact label="Target">{formatDate(design.target)}</Fact>

@@ -3,68 +3,6 @@
    Everything else reuses the shared design system and Module 05 primitives.
    ====================================================================== */
 
-/* --- cross-module workflow strip --------------------------------------- */
-.mfg-workflow {
-  margin-bottom: 12px;
-  padding: 10px 12px;
-  border: 1px solid #e8f1ee;
-  border-radius: 10px;
-  background: #fbfdfc;
-}
-
-.mfg-workflow-track {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  align-items: center;
-}
-
-.mfg-flow-step {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 5px;
-  padding: 4px 8px;
-  border: 1px solid #eef2f6;
-  border-radius: 999px;
-  background: #ffffff;
-  font-size: 9.5px;
-  color: #64748b;
-}
-
-.mfg-flow-step + .mfg-flow-step::before {
-  content: '→';
-  margin-right: 6px;
-  color: #cbd5e1;
-}
-
-.mfg-flow-index {
-  font-size: 8.5px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  color: #94a3b8;
-}
-
-.mfg-flow-label {
-  font-weight: 600;
-}
-
-.mfg-flow-step.is-active {
-  border-color: #0f8f78;
-  background: #f0faf7;
-  color: #0b4a3d;
-}
-
-.mfg-flow-step.is-active .mfg-flow-index {
-  color: #0f8f78;
-}
-
-.mfg-workflow-note {
-  margin: 8px 0 0;
-  font-size: 10px;
-  line-height: 1.5;
-  color: #94a3b8;
-}
-
 /* --- ordered operation editor ------------------------------------------ */
 .mfg-operation-list {
   display: flex;
@@ -233,28 +171,6 @@
 }
 
 /* --- dark theme -------------------------------------------------------- */
-.dark .mfg-workflow {
-  background: #1e293b;
-  border-color: #334155;
-}
-
-.dark .mfg-flow-step {
-  background: #243244;
-  border-color: #334155;
-  color: #cbd5e1;
-}
-
-.dark .mfg-flow-step.is-active {
-  background: rgba(15, 143, 120, 0.16);
-  border-color: #0f8f78;
-  color: #a7f3d0;
-}
-
-.dark .mfg-workflow-note,
-.dark .mfg-flow-index {
-  color: #94a3b8;
-}
-
 .dark .mfg-count-chip {
   background: rgba(15, 143, 120, 0.14);
   border-color: rgba(15, 143, 120, 0.4);
@@ -584,22 +500,8 @@
 }
 
 /* --- responsive -------------------------------------------------------- */
-@media (max-width: 1100px) {
-  .mfg-flow-label {
-    font-size: 9px;
-  }
-}
-
 @media (max-width: 900px) {
   .mfg-repeat-row {
     grid-template-columns: repeat(2, minmax(0, 1fr)) 30px !important;
-  }
-
-  .mfg-workflow-track {
-    row-gap: 6px;
-  }
-
-  .mfg-flow-step + .mfg-flow-step::before {
-    display: none;
   }
 }

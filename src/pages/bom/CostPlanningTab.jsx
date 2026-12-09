@@ -503,7 +503,6 @@ export default function CostPlanningTab() {
               emptyContent={<EmptyState icon={Factory} title="No manufacturing cost" message="Create a BOM to see the cost breakdown." />}
             />
           </section>
-          <p className="mech-footnote">Other charges are a 3% mock allowance. All values are illustrative frontend estimates.</p>
         </>
       )}
 
@@ -643,10 +642,6 @@ export default function CostPlanningTab() {
               </div>
             </section>
           </div>
-          <p className="mech-footnote">
-            All cost values are frontend mock estimates. They are not vendor quotations, purchase prices or
-            accounting costs.
-          </p>
         </>
       )}
 

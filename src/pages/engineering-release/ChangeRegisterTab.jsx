@@ -7,7 +7,6 @@ import {
   FileText,
   GitPullRequest,
   Pencil,
-  Plus,
   Send,
   Trash2,
   XCircle,
@@ -499,7 +498,6 @@ export default function ChangeRegisterTab() {
         right={
           <>
             <SearchInput id="ecr-search" value={search} onChange={setSearch} placeholder="Search ECR, project, design, part…" ariaLabel="Search engineering change requests" />
-            <Button icon={Plus} size="sm" onClick={openNew}>New ECR</Button>
           </>
         }
       />
@@ -543,10 +541,6 @@ export default function ChangeRegisterTab() {
           emptyContent={<EmptyState icon={GitPullRequest} title="No ECRs" message="No engineering change requests match the current filters." />}
         />
       </section>
-      <p className="mech-footnote">
-        ECRs reference existing project, design, BOM, drawing and manufacturing records. Submitting or approving an ECR
-        never changes a released revision.
-      </p>
 
       <Modal
         open={formOpen}

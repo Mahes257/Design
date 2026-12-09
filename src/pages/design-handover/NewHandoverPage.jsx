@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, ExternalLink, Save } from 'lucide-react';
+import { ArrowLeft, ClipboardList, ExternalLink, FileText, Link2, Save } from 'lucide-react';
 import {
   Breadcrumb,
   Button,
@@ -12,7 +12,10 @@ import {
   StatusBadge,
   Textarea,
 } from '../../components/common';
+import DraftStatusBar from '../../components/drafts/DraftStatusBar';
+import useAutoSaveDraft from '../../hooks/useAutoSaveDraft';
 import Modal from '../../components/common/Modal';
+import CollapsibleFormSection, { revealField, useRevealInvalidField } from '../../components/common/CollapsibleFormSection';
 import { DASHBOARD, MODULES } from '../../config/navigation';
 import { APP_USER } from '../../constants/brand';
 import { TODAY, formatHandoverDate } from '../../data/designHandoverData';
@@ -120,6 +123,22 @@ export default function NewHandoverPage() {
     return initialForm();
   });
   const [error, setError] = useState('');
+  useRevealInvalidField(error);
+  const [draftBlank] = useState(() => ({ form }));
+  const draft = useAutoSaveDraft({
+    moduleKey: 'design-release',
+    formKey: 'handover-create',
+    route: '/design-handover/new',
+    title: 'Handover draft',
+    data: { form },
+    enabled: !record,
+    onRestore: (saved) => {
+      if (saved.form) setForm((previous) => ({ ...previous, ...saved.form }));
+    },
+    onReset: () => {
+      setForm(initialForm()); setError("");
+    },
+  });
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -250,6 +269,7 @@ export default function NewHandoverPage() {
       setError(result.error);
       return;
     }
+    if (!record) draft.clearDraft();
     navigate(`/design-handover/${result.id}`, {
       replace: true,
       state: {
@@ -292,7 +312,16 @@ export default function NewHandoverPage() {
         />
       }
     >
-      <form ref={formRef} id="design-handover-form" className="dh-form-page" onSubmit={handleSubmit}>
+      <form
+        ref={formRef}
+        id="design-handover-form"
+        className="dh-form-page"
+        onSubmit={handleSubmit}
+        onInvalidCapture={(event) => {
+          event.preventDefault();
+          revealField(event.target);
+        }}
+      >
         {error && <div className="dh-feedback is-error" role="alert">{error}</div>}
         {prefill && (
           <div className="dh-prefill-banner" role="status">
@@ -358,17 +387,14 @@ export default function NewHandoverPage() {
           </Card>
         )}
 
-        <Card>
-          <div className="dh-form-section-head">
-            <div>
-              <h3>Handover scope</h3>
-              <p>The project, design and exact revision must already exist. No approval or release status is assigned automatically.</p>
-            </div>
-            <div className="dh-form-head-badges">
-              {prefill && <span className="dh-prefill-chip">Auto-populated</span>}
-              <StatusBadge status={record?.status || 'Not saved'} tone={record ? undefined : 'gray'} />
-            </div>
-          </div>
+<DraftStatusBar draft={draft} label="Handover" />
+
+        <CollapsibleFormSection
+          icon={ClipboardList}
+          title="Handover scope"
+          description="The project, design and exact revision must already exist. No approval or release status is assigned automatically."
+          badge={<StatusBadge status={record?.status || 'Not saved'} tone={record ? undefined : 'gray'} />}
+        >
           <div className="dh-form-grid">
             <Select
               label="Project"
@@ -435,16 +461,14 @@ export default function NewHandoverPage() {
               Handover owner and target date are not supplied by the review and remain editable.
             </p>
           )}
-        </Card>
+        </CollapsibleFormSection>
 
-        <Card>
-          <div className="dh-form-section-head">
-            <div>
-              <h3>Related controlled records</h3>
-              <p>These references are taken directly from existing modules. Missing records remain visibly unselected.</p>
-            </div>
-            {prefill && <span className="dh-prefill-chip">Source-linked</span>}
-          </div>
+        <CollapsibleFormSection
+          icon={Link2}
+          title="Related controlled records"
+          description="These references are taken directly from existing modules. Missing records remain visibly unselected."
+          badge={prefill ? <span className="dh-prefill-chip">Source-linked</span> : null}
+        >
           <div className="dh-form-grid">
             <Select
               label="Related BOM revision"
@@ -525,27 +549,26 @@ export default function NewHandoverPage() {
               </div>
             )}
           </div>
-        </Card>
+        </CollapsibleFormSection>
 
-        <Card>
-          <div className="dh-form-section-head">
-            <div>
-              <h3>Handover notes and current blockers</h3>
-              <p>Release is not assigned here. Prepare the package and run validation after saving.</p>
-            </div>
-          </div>
+        <CollapsibleFormSection
+          icon={FileText}
+          title="Handover notes and current blockers"
+          description="Release is not assigned here. Prepare the package and run validation after saving."
+        >
           <Textarea label="Notes" id="handover-notes" rows={4} value={form.notes} onChange={(event) => update({ notes: event.target.value })} placeholder="Record the controlled handover scope and any known constraints." />
           <div className="dh-form-status-row">
             <span className={`dh-requirement ${openChanges.length ? 'is-mandatory' : 'is-optional'}`}>{openChanges.length} open engineering change{openChanges.length === 1 ? '' : 's'}</span>
             <span className="dh-muted-note">Open changes are evaluated by Release Validation. They are never auto-approved here.</span>
           </div>
           {requireUserFields && <p className="dh-form-required-note">Handover owner and target date are required. This form has not been saved.</p>}
-          <div className="dh-form-actions">
-            <Button variant="secondary" onClick={() => navigate(cancelTarget)} disabled={saving}>Cancel</Button>
-            <Button variant="secondary" icon={Save} onClick={handleDraft} disabled={saving}>Save as Draft</Button>
-            <Button icon={Save} type="submit" disabled={saving}>Save Handover</Button>
-          </div>
-        </Card>
+        </CollapsibleFormSection>
+
+        <div className="dh-form-actions">
+          <Button variant="secondary" onClick={() => navigate(cancelTarget)} disabled={saving}>Cancel</Button>
+          <Button variant="secondary" icon={Save} onClick={handleDraft} disabled={saving}>Save as Draft</Button>
+          <Button icon={Save} type="submit" disabled={saving}>Save Handover</Button>
+        </div>
       </form>
 
       <Modal

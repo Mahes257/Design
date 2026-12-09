@@ -133,7 +133,7 @@ export default function AnalysisReportPage() {
             <Fact label="Analysis Category">{analysis.category}</Fact>
             <Fact label="Analysis Type">{analysis.analysisType}</Fact>
             <Fact label="Engineer">{analysis.engineer}</Fact>
-            <Fact label="Technical Reviewer">{analysis.reviewer}</Fact>
+            <Fact label="Simulation Engineer">{analysis.reviewer}</Fact>
             <Fact label="Created">{formatDate(analysis.created)}</Fact>
             <Fact label="Analysis Revision">Rev {analysis.revision}</Fact>
           </div>

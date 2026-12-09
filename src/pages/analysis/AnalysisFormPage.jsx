@@ -27,6 +27,9 @@ import {
   Select,
   Textarea,
 } from '../../components/common';
+import DraftStatusBar from '../../components/drafts/DraftStatusBar';
+import useAutoSaveDraft from '../../hooks/useAutoSaveDraft';
+import CollapsibleFormSection, { useRevealInvalidField } from '../../components/common/CollapsibleFormSection';
 import { useAnalysis } from '../../context/AnalysisContext';
 import { useMechanical } from '../../context/MechanicalContext';
 import { useProjects } from '../../context/ProjectsContext';
@@ -184,20 +187,41 @@ export default function AnalysisFormPage() {
   );
   const [attachments, setAttachments] = useState(() => editing?.attachments || []);
   const [openSections, setOpenSections] = useState({
-    info: true,
-    refs: true,
-    category: true,
-    inputs: true,
-    material: true,
-    boundary: true,
-    method: true,
-    criteria: true,
-    results: true,
-    attachments: true,
-    assignment: true,
+    info: false,
+    refs: false,
+    category: false,
+    inputs: false,
+    material: false,
+    boundary: false,
+    method: false,
+    criteria: false,
+    results: false,
+    attachments: false,
+    assignment: false,
   });
   const [errors, setErrors] = useState({});
+  useRevealInvalidField(errors);
   const [banner, setBanner] = useState(null);
+  const draft = useAutoSaveDraft({
+    moduleKey: 'engineering-analysis',
+    formKey: 'analysis-create',
+    route: '/analysis/new',
+    title: 'Analysis draft',
+    data: { form, tech, attachments },
+    enabled: !editing,
+    onRestore: (saved) => {
+      if (saved.form) setForm((previous) => ({ ...previous, ...saved.form }));
+      if (saved.tech) setTech((previous) => ({ ...previous, ...saved.tech }));
+      setAttachments(Array.isArray(saved.attachments) ? saved.attachments : []);
+    },
+    onReset: () => {
+      setForm(initialForm(initialProjectId, defaultCategory, requestedLinkedType, '', initialDrawingRevision));
+      setTech(emptyTech(defaultCategory));
+      setAttachments([]);
+      setErrors({});
+      setBanner(null);
+    },
+  });
   const [cancelPrompt, setCancelPrompt] = useState(false);
 
   if (analysisId && !editing) {
@@ -238,7 +262,7 @@ export default function AnalysisFormPage() {
     if (!form.projectId) next.projectId = 'Select the project this analysis supports.';
     if (!form.analysisType) next.analysisType = 'Select the analysis type.';
     if (!form.engineer) next.engineer = 'Select the assigned engineer.';
-    if (!form.reviewer) next.reviewer = 'Select the technical reviewer.';
+    if (!form.reviewer) next.reviewer = 'Select the simulation engineer.';
     if (!form.linkedId) {
       next.linkedId = 'Select a part or assembly from the shared mechanical register.';
     }
@@ -344,6 +368,7 @@ export default function AnalysisFormPage() {
       return;
     }
     const id = persist('Draft');
+    if (!editing) draft.clearDraft();
     if (!editing) {
       navigate(`/analysis/${id}/edit`, { replace: true });
       setBanner({
@@ -361,17 +386,17 @@ export default function AnalysisFormPage() {
     setErrors(next);
     if (Object.keys(next).length > 0) {
       setOpenSections({
-        info: true,
-        refs: true,
-        category: true,
-        inputs: true,
-        material: true,
-        boundary: true,
-        method: true,
-        criteria: true,
-        results: true,
-        attachments: true,
-        assignment: true,
+        info: false,
+        refs: false,
+        category: false,
+        inputs: false,
+        material: false,
+        boundary: false,
+        method: false,
+        criteria: false,
+        results: false,
+        attachments: false,
+        assignment: false,
       });
       setBanner({ tone: 'error', message: 'Complete the required analysis fields before saving.' });
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -384,6 +409,7 @@ export default function AnalysisFormPage() {
           ? 'In Progress'
           : 'Draft';
     const id = persist(status);
+    if (!editing) draft.clearDraft();
     navigate(
       continueAfter ? `/analysis/${id}` : '/analysis',
     );
@@ -397,31 +423,20 @@ export default function AnalysisFormPage() {
     navigate('/analysis');
   };
 
-  const sectionCard = (key, icon, title, subtitle, body, badge) => {
-    const Icon = icon;
-    const open = openSections[key];
-    return (
-      <section className={`form-section-card${open ? ' is-open' : ''}`} key={key}>
-        <button
-          type="button"
-          className="form-section-head"
-          aria-expanded={open}
-          onClick={() => toggleSection(key)}
-        >
-          <span className="form-section-icon" aria-hidden="true">
-            <Icon />
-          </span>
-          <span className="form-section-text">
-            <strong>{title}</strong>
-            <span>{subtitle}</span>
-          </span>
-          {badge != null && <span className="mech-aside-count">{badge}</span>}
-          <ChevronDown className="form-section-chevron" aria-hidden="true" />
-        </button>
-        {open && <div className="form-section-body">{body}</div>}
-      </section>
-    );
-  };
+  const sectionCard = (key, icon, title, subtitle, body, badge) => (
+    <CollapsibleFormSection
+      key={key}
+      id={key}
+      icon={icon}
+      title={title}
+      description={subtitle}
+      badge={badge}
+      open={Boolean(openSections[key])}
+      onToggle={() => toggleSection(key)}
+    >
+      {body}
+    </CollapsibleFormSection>
+  );
 
   const renderTechField = (field) => {
     const value = tech[field.key] ?? '';
@@ -529,6 +544,8 @@ export default function AnalysisFormPage() {
 
         <div className="mech-form-layout">
           <div className="mech-form-main">
+            <DraftStatusBar draft={draft} label="Analysis" />
+
             {sectionCard(
               'info',
               ClipboardCheck,
@@ -992,7 +1009,7 @@ export default function AnalysisFormPage() {
               'assignment',
               Users,
               '11. Assignment & Review',
-              'Engineer, technical reviewer and the review target',
+              'Engineer, simulation engineer and the review target',
               <div className="form-grid">
                 <Select
                   id="analysis-engineer"
@@ -1005,7 +1022,7 @@ export default function AnalysisFormPage() {
                 />
                 <Select
                   id="analysis-reviewer"
-                  label="Technical Reviewer"
+                  label="Simulation Engineer"
                   options={ANALYSIS_REVIEWERS.map((reviewer) => ({ value: reviewer, label: reviewer }))}
                   value={form.reviewer}
                   hint={errors.reviewer}

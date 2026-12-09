@@ -22,6 +22,7 @@ import {
   Select,
   Textarea,
 } from '../../components/common';
+import CollapsibleFormSection, { useRevealInvalidField } from '../../components/common/CollapsibleFormSection';
 import { usePlanning } from '../../context/PlanningContext';
 import { useMechanical } from '../../context/MechanicalContext';
 import { useProjects } from '../../context/ProjectsContext';
@@ -113,8 +114,9 @@ export default function DesignTaskFormPage() {
           plans.find((plan) => plan.projectId === projects[0]?.id)?.id || '',
         ),
   );
-  const [openSections, setOpenSections] = useState({ info: true, schedule: true, notes: true });
+  const [openSections, setOpenSections] = useState({ info: false, schedule: false, notes: false });
   const [errors, setErrors] = useState({});
+  useRevealInvalidField(errors);
   const [banner, setBanner] = useState(null);
   const [commentDraft, setCommentDraft] = useState('');
 
@@ -127,7 +129,7 @@ export default function DesignTaskFormPage() {
     setForm(formFromTask(editing));
     setErrors({});
     setBanner(null);
-    setOpenSections({ info: true, schedule: true, notes: true });
+    setOpenSections({ info: false, schedule: false, notes: false });
   }, [editing, formId]);
 
   if (taskId && !editing) {
@@ -257,7 +259,7 @@ export default function DesignTaskFormPage() {
     const next = validate();
     setErrors(next);
     if (Object.keys(next).length > 0) {
-      setOpenSections({ info: true, schedule: true, notes: true });
+      setOpenSections({ info: false, schedule: false, notes: false });
       setBanner({ tone: 'error', message: 'Complete the required task fields before saving.' });
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
@@ -285,30 +287,19 @@ export default function DesignTaskFormPage() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const sectionCard = (key, icon, title, subtitle, body) => {
-    const Icon = icon;
-    const open = openSections[key];
-    return (
-      <section className={`form-section-card${open ? ' is-open' : ''}`} key={key}>
-        <button
-          type="button"
-          className="form-section-head"
-          aria-expanded={open}
-          onClick={() => toggleSection(key)}
-        >
-          <span className="form-section-icon" aria-hidden="true">
-            <Icon />
-          </span>
-          <span className="form-section-text">
-            <strong>{title}</strong>
-            <span>{subtitle}</span>
-          </span>
-          <ChevronDown className="form-section-chevron" aria-hidden="true" />
-        </button>
-        {open && <div className="form-section-body">{body}</div>}
-      </section>
-    );
-  };
+  const sectionCard = (key, icon, title, subtitle, body) => (
+    <CollapsibleFormSection
+      key={key}
+      id={key}
+      icon={icon}
+      title={title}
+      description={subtitle}
+      open={Boolean(openSections[key])}
+      onToggle={() => toggleSection(key)}
+    >
+      {body}
+    </CollapsibleFormSection>
+  );
 
   return (
     <PageLayout

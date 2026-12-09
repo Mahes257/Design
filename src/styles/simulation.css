@@ -746,3 +746,34 @@
 .dark .sim-reports-card .table-card-title p {
   color: #94a3b8;
 }
+
+/* Compact spacing for the analysis workspace */
+.sim-selection {
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 12px 14px;
+}
+
+.sim-grid {
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.sim-panel {
+  margin-bottom: 12px;
+}
+
+.sim-panel-head {
+  padding: 10px 14px;
+}
+
+.sim-panel-body {
+  gap: 10px;
+  padding: 12px 14px;
+}
+
+@media (max-width: 720px) {
+  .collapsible-card-head {
+    flex-wrap: wrap;
+  }
+}

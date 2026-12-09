@@ -403,11 +403,6 @@ export default function ManufacturingDefinitionTab() {
         />
       </section>
 
-      <p className="mech-footnote">
-        Manufacturing definitions record requirements and references only. Parts, drawings and revisions
-        remain owned by Mechanical Engineering Design and Drawing &amp; CAD Management.
-      </p>
-
       <Modal
         open={Boolean(submitTarget)}
         onClose={() => setSubmitTarget(null)}

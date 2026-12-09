@@ -267,7 +267,7 @@ function withIds(items, bomNumber) {
   return items.map((row, index) => ({
     ...row,
     id: row.id || `BI-${bomNumber}-${String(index + 1).padStart(2, '0')}`,
-    itemNumber: row.itemNumber || String((index + 1) * 10),
+    itemNumber: String(index + 1),
   }));
 }
 

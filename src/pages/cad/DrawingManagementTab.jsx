@@ -235,10 +235,7 @@ export default function DrawingManagementTab() {
               onPageSizeChange={(size) => { table.setPageSize(size); table.setPage(1); }}
               pageSizeOptions={[5, 10, 25]}
             />
-          </section>
-          <p className="mech-footnote">
-            Drawing records are separate from CAD files but stay linked through the drawing's CAD file references. Approval and release are controlled in Revision &amp; Release Management.
-          </p>
+          </section>
         </>
       )}
 
@@ -347,8 +344,7 @@ export default function DrawingManagementTab() {
               className="mech-register-table"
               ariaLabel="Drawing attachments"
             />
-          </section>
-          <p className="mech-footnote">Open a PDF or SVG attachment in the CAD Viewer. DWG and DXF attachments are listed with their real size and preview status; they are not rendered or replaced with images.</p>
+          </section>
         </>
       )}
 

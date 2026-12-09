@@ -553,7 +553,6 @@ export default function CadRevisionReleaseTab() {
               emptyContent={<EmptyState icon={History} title="No history" message="No change events match the current filters." />}
             />
           </section>
-          <p className="mech-footnote">History is maintained in the browser for this demonstration. It records user actions on local records and does not represent an audited document-control log.</p>
         </>
       )}
 
@@ -674,7 +673,6 @@ export default function CadRevisionReleaseTab() {
               emptyContent={<EmptyState icon={Send} title="No transmittals" message="Prepare a transmittal for a released drawing." />}
             />
           </section>
-          <p className="mech-footnote">Transmittals are mock distribution records. No email is sent and no document leaves this browser.</p>
         </>
       )}
 
@@ -798,11 +796,6 @@ export default function CadRevisionReleaseTab() {
               <p>Drawing number, revision, part/assembly, manufacturing drawing reference, related BOM and transfer status. No production order is created.</p>
             </section>
           </div>
-          <p className="mech-footnote">
-            These records represent the intended destination for approved or released engineering documents. Each
-            handover stores the exact drawing revision it was prepared from; nothing is transferred to Purchase or
-            Production by this module.
-          </p>
         </>
       )}
 

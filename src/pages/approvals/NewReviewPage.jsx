@@ -2,6 +2,9 @@ import { useMemo, useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import { AlertTriangle, ClipboardCheck, FilePlus2, Paperclip, Save, Send, Trash2 } from 'lucide-react';
 import { Breadcrumb, Button, PageHeader, PageLayout } from '../../components/common';
+import DraftStatusBar from '../../components/drafts/DraftStatusBar';
+import useAutoSaveDraft from '../../hooks/useAutoSaveDraft';
+import CollapsibleFormSection, { useRevealInvalidField } from '../../components/common/CollapsibleFormSection';
 import { DASHBOARD, MODULES } from '../../config/navigation';
 import { useApprovals } from '../../context/ApprovalsContext';
 import { useBom } from '../../context/BomContext';
@@ -167,7 +170,25 @@ export default function NewReviewPage() {
     };
   });
   const [attachments, setAttachments] = useState(existing?.attachments || []);
+  const draft = useAutoSaveDraft({
+    moduleKey: 'design-review',
+    formKey: 'review-create',
+    route: '/design-review/new',
+    title: 'Review draft',
+    data: { form, attachments },
+    enabled: !existing,
+    onRestore: (saved) => {
+      if (saved.form) setForm((previous) => ({ ...previous, ...saved.form }));
+      setAttachments(Array.isArray(saved.attachments) ? saved.attachments : []);
+    },
+    onReset: () => {
+      setForm({ ...DEFAULT_FORM, id: suggestedId });
+      setAttachments([]);
+      setErrors({});
+    },
+  });
   const [errors, setErrors] = useState({});
+  useRevealInvalidField(errors);
 
   if (existing && existing.status !== 'Draft') {
     return <Navigate to={`/design-review/review/${existing.id}`} replace />;
@@ -321,6 +342,7 @@ export default function NewReviewPage() {
     }
     const record = buildRecord();
     saveReview(record, { submit });
+    if (!existing) draft.clearDraft();
     showToast(submit ? `${record.id} submitted for review.` : `${record.id} saved as a draft.`);
     navigate(`/design-review/review/${record.id}`);
   };
@@ -349,11 +371,9 @@ export default function NewReviewPage() {
       }
     >
       <form className="approvals-form" onSubmit={(event) => event.preventDefault()} noValidate>
-        <section className="card approvals-form-section">
-          <div className="approvals-form-head">
-            <div><span className="approvals-form-step">01</span><h3>General Information</h3><p>Identify the deliverable and exact revision entering review.</p></div>
-            <span className="approvals-count-chip">Review ID · {form.id}</span>
-          </div>
+        <DraftStatusBar draft={draft} label="Review" />
+
+        <CollapsibleFormSection icon={ClipboardCheck} title="General Information" description="Identify the deliverable and exact revision entering review.">
           <div className="form-grid">
             <div className="form-field">
               <label className="form-label" htmlFor="review-id">Review ID</label>
@@ -501,12 +521,9 @@ export default function NewReviewPage() {
               </select>
             </div>
           </div>
-        </section>
+        </CollapsibleFormSection>
 
-        <section className="card approvals-form-section">
-          <div className="approvals-form-head">
-            <div><span className="approvals-form-step">02</span><h3>Submission Information</h3><p>Assign the submitter, due date and responsible reviewers.</p></div>
-          </div>
+        <CollapsibleFormSection icon={ClipboardCheck} title="Submission Information" description="Assign the submitter, due date and responsible reviewers.">
           <div className="form-grid">
             <div className="form-field">
               <label className="form-label" htmlFor="review-submitter">Submitted By <span className="req">*</span></label>
@@ -557,12 +574,9 @@ export default function NewReviewPage() {
               <span className="form-hint">The conditional stage is not forced on every deliverable.</span>
             </div>
           </div>
-        </section>
+        </CollapsibleFormSection>
 
-        <section className="card approvals-form-section">
-          <div className="approvals-form-head">
-            <div><span className="approvals-form-step">03</span><h3>Review Information</h3><p>Describe the submission and configure the required workflow.</p></div>
-          </div>
+        <CollapsibleFormSection icon={ClipboardCheck} title="Review Information" description="Describe the submission and configure the required workflow.">
           <div className="form-grid">
             <div className="form-field span-2">
               <label className="form-label" htmlFor="review-submission-notes">Submission Notes</label>
@@ -633,7 +647,7 @@ export default function NewReviewPage() {
               <span>Complete the required fields and select at least one applicable review stage.</span>
             </div>
           )}
-        </section>
+        </CollapsibleFormSection>
 
         <div className="approvals-form-actions">
           <div className="approvals-form-actions-note">

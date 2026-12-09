@@ -257,7 +257,6 @@ export default function CadRepositoryTab() {
             right={
               <>
                 <SearchInput id="cad-project-search" value={mainTable.search} onChange={mainTable.setSearch} placeholder="Search project number or name…" ariaLabel="Search projects" />
-                <Button icon={Plus} size="sm" onClick={() => navigate('/cad-management/files/new')}>Register File</Button>
               </>
             }
             count={mainTable.pageInfo}
@@ -302,10 +301,6 @@ export default function CadRepositoryTab() {
               pageSizeOptions={[5, 10, 25]}
             />
           </section>
-          <p className="mech-footnote">
-            Each row is one project linked through the CAD record's stored project relationship. Files without a project are kept
-            together under Unassigned CAD Files. Open a project to see its individual CAD records, previews and downloads.
-          </p>
         </>
       )}
 
@@ -424,11 +419,7 @@ export default function CadRepositoryTab() {
                   onPageSizeChange={(size) => { projectTable.setPageSize(size); projectTable.setPage(1); }}
                   pageSizeOptions={[5, 10, 25]}
                 />
-              </section>
-              <p className="mech-footnote">
-                This list is filtered by the stored project relationship, so no file from another project appears here. Browse back
-                to Projects for the complete grouped register. Browser-selected bytes live in memory and are cleared on refresh.
-              </p>
+              </section>
             </>
           )}
         </>
@@ -473,8 +464,7 @@ export default function CadRepositoryTab() {
                 </section>
               );
             })}
-          </div>
-          <p className="mech-footnote">Category is engineering metadata; it does not change what the browser can render. Preview availability is derived from the actual file extension.</p>
+          </div>
         </>
       )}
 
@@ -534,12 +524,7 @@ export default function CadRepositoryTab() {
             <StatCard icon={EyeOff} label="External Conversion" value={String(capabilityRows().flatMap((group) => group.rows).filter((row) => row.status === 'external').length)} sub="Original retained; preview unavailable" tone="orange" />
             <StatCard icon={Tags} label="Verified Samples" value={String(capabilityRows().flatMap((group) => group.rows).filter((row) => row.tested).length)} sub="Actual sample loaded in this build" tone="blue" />
             <StatCard icon={FileText} label="Format Entries" value={String(capabilityRows().flatMap((group) => group.rows).length)} sub="Neutral, native and 2D formats" tone="teal" />
-          </KpiGrid>
-          <p className="mech-footnote">
-            Direct Rendering means a real browser parser/loader is bundled. Converted Rendering is used only when a converted
-            preview is attached. Native CAD formats are not claimed to render here; they require external conversion and retain
-            the original file. A format is marked sample-verified only after an actual sample was opened in the CAD Viewer.
-          </p>
+          </KpiGrid>
           {capabilityRows().map((group) => (
             <section key={group.key} className="table-card" style={{ marginBottom: '14px' }}>
               <div className="cad-card-head cad-card-head-pad">

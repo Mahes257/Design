@@ -229,11 +229,6 @@ export default function AnalysisReportsTab() {
           ariaLabel="Analysis reports"
         />
       </section>
-
-      <p className="mech-footnote">
-        A structured report reflects the saved record exactly. Approval or rejection is recorded by a
-        reviewer and is never applied automatically.
-      </p>
     </>
   );
 }

@@ -13,6 +13,8 @@ import {
   XCircle,
 } from 'lucide-react';
 import { Button, DataTable, EmptyState, Modal, SearchInput, Select, StatusBadge, Toolbar } from '../../components/common';
+import DraftStatusBar from '../../components/drafts/DraftStatusBar';
+import useAutoSaveDraft from '../../hooks/useAutoSaveDraft';
 import { useBom } from '../../context/BomContext';
 import { useCad } from '../../context/CadContext';
 import { useEngineeringRelease } from '../../context/EngineeringReleaseContext';
@@ -79,6 +81,23 @@ export default function EcrEcoTab() {
   const [editing, setEditing] = useState(false);
   const [selectedEcrId, setSelectedEcrId] = useState('');
   const [ecoForm, setEcoForm] = useState(blankEco);
+  const ecoDraft = useAutoSaveDraft({
+    moduleKey: 'engineering-change',
+    formKey: 'eco-create',
+    route: '/engineering-release/ecr-eco',
+    title: 'Engineering change draft',
+    data: { ecoForm, selectedEcrId },
+    enabled: createOpen && !editing,
+    onRestore: (saved) => {
+      if (saved.ecoForm) setEcoForm((previous) => ({ ...previous, ...saved.ecoForm }));
+      if (saved.selectedEcrId !== undefined) setSelectedEcrId(saved.selectedEcrId);
+    },
+    onReset: () => {
+      setEcoForm(blankEco);
+      setSelectedEcrId('');
+      setFormError('');
+    },
+  });
   const [decision, setDecision] = useState({ reviewer: CHANGE_REVIEWERS[0], comments: '' });
   const [formError, setFormError] = useState('');
 
@@ -193,6 +212,7 @@ export default function EcrEcoTab() {
       setFormError(result.error);
       return;
     }
+    ecoDraft.clearDraft();
     showToast(`${result.id} created from ${ecr.id}.`);
     setCreateOpen(false);
     setSearchParams({ eco: result.id }, { replace: true });
@@ -555,6 +575,8 @@ export default function EcrEcoTab() {
           </>
         }
       >
+        {!editing && <DraftStatusBar draft={ecoDraft} label="Change order" />}
+
         <div className="form-grid">
           {!editing && (
             <div className="form-field span-2">

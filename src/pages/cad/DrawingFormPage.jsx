@@ -14,6 +14,8 @@ import {
   X,
 } from 'lucide-react';
 import { Breadcrumb, Button, Input, Modal, PageHeader, PageLayout, Select, StatusBadge, Textarea } from '../../components/common';
+import DraftStatusBar from '../../components/drafts/DraftStatusBar';
+import useAutoSaveDraft from '../../hooks/useAutoSaveDraft';
 import { useCad } from '../../context/CadContext';
 import { useMechanical } from '../../context/MechanicalContext';
 import { useProjects } from '../../context/ProjectsContext';
@@ -30,20 +32,16 @@ import {
   formatBytes,
   previewCapability,
 } from '../../data/cadData';
+import CollapsibleFormSection, { useRevealInvalidField } from '../../components/common/CollapsibleFormSection';
 import { AttachmentList, Toast, useToast } from './cadUi';
 
 const FORMATS = ['SVG', 'PDF', 'DWG', 'DXF', 'DGN', 'SLDDRW', 'CATDrawing', 'IDW', 'PNG', 'JPG'];
 
-function Section({ icon: Icon, title, subtitle, children, badge }) {
+function Section({ icon, title, subtitle, children, badge }) {
   return (
-    <section className="form-section-card is-open">
-      <div className="form-section-head">
-        <span className="form-section-icon" aria-hidden="true"><Icon /></span>
-        <span className="form-section-text"><strong>{title}</strong><span>{subtitle}</span></span>
-        {badge != null && <span className="mech-aside-count">{badge}</span>}
-      </div>
-      <div className="form-section-body">{children}</div>
-    </section>
+    <CollapsibleFormSection icon={icon} title={title} description={subtitle} badge={badge}>
+      {children}
+    </CollapsibleFormSection>
   );
 }
 
@@ -86,8 +84,24 @@ export default function DrawingFormPage() {
     attachments: editing?.attachments || [],
   }));
   const [errors, setErrors] = useState({});
+  useRevealInvalidField(errors);
   const [dirty, setDirty] = useState(false);
   const [cancelPrompt, setCancelPrompt] = useState(false);
+  const [draftBlank] = useState(() => ({ form }));
+  const draft = useAutoSaveDraft({
+    moduleKey: 'drawing-cad',
+    formKey: 'drawing-create',
+    route: '/cad-management/drawings/new',
+    title: 'Drawing draft',
+    data: { form },
+    enabled: !editing,
+    onRestore: (saved) => {
+      if (saved.form) setForm((previous) => ({ ...previous, ...saved.form }));
+    },
+    onReset: () => {
+      setForm(draftBlank.form); setErrors({});
+    },
+  });
   const attachmentRef = useRef(null);
 
   const projectDesigns = useMemo(() => designs.filter((design) => !form.projectId || design.projectId === form.projectId), [designs, form.projectId]);
@@ -213,6 +227,7 @@ export default function DrawingFormPage() {
         ],
       };
       addDrawing(record);
+      draft.clearDraft();
       showToast(`${form.drawingNumber} created as a draft drawing.`);
     }
     setDirty(false);
@@ -278,6 +293,8 @@ export default function DrawingFormPage() {
       <form className="project-form-page" onSubmit={(event) => { event.preventDefault(); persist(false, 'register'); }} noValidate>
         <div className="mech-form-layout">
           <div className="mech-form-main">
+<DraftStatusBar draft={draft} label="Drawing" />
+
             <Section icon={FileText} title="1. Drawing Identification" subtitle="Number, title, classification and revision">
               <div className="form-grid">
                 <div className="form-field">

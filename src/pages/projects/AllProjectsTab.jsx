@@ -274,7 +274,6 @@ export default function AllProjectsTab() {
         project.department,
         project.type,
         project.sourceEnquiryId,
-        project.sourceQuotationId,
         project.cprReference,
         project.cprOwner,
       ]
@@ -338,7 +337,6 @@ export default function AllProjectsTab() {
       progress: String(project.progress),
       status: project.status,
       sourceEnquiryId: project.sourceEnquiryId || '',
-      sourceQuotationId: project.sourceQuotationId || '',
       cprReference: project.cprReference || '',
       cprStatus: project.cprStatus || 'Not Started',
       cprOwner: project.cprOwner || '',
@@ -788,17 +786,6 @@ export default function AllProjectsTab() {
                   setEditDraft((previous) => ({
                     ...previous,
                     sourceEnquiryId: event.target.value,
-                  }))
-                }
-              />
-              <Input
-                id="edit-quotation-id"
-                label="Accepted quotation ID"
-                value={editDraft.sourceQuotationId}
-                onChange={(event) =>
-                  setEditDraft((previous) => ({
-                    ...previous,
-                    sourceQuotationId: event.target.value,
                   }))
                 }
               />

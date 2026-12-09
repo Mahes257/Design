@@ -4,6 +4,7 @@ import {
   Activity,
   ArrowLeft,
   ArrowRight,
+  Check,
   BarChart3,
   ClipboardCheck,
   ClipboardList,
@@ -29,16 +30,13 @@ import {
   DataTable,
   EmptyState,
   Modal,
-  ModuleTabs,
   PageHeader,
   PageLayout,
   ViewPageBanner,
   StatusBadge,
   Tabs,
 } from '../../components/common';
-import { MODULES } from '../../config/navigation';
 import { useProjects } from '../../context/ProjectsContext';
-import { usePlanning } from '../../context/PlanningContext';
 import { useConcept } from '../../context/ConceptContext';
 import { useMechanical } from '../../context/MechanicalContext';
 import { useAnalysis } from '../../context/AnalysisContext';
@@ -48,7 +46,7 @@ import { useCad } from '../../context/CadContext';
 import { useApprovals } from '../../context/ApprovalsContext';
 import { useEngineeringRelease } from '../../context/EngineeringReleaseContext';
 import { useTransfers } from '../../context/TransfersContext';
-import { ConvertRecordButton, WorkflowLinks } from '../../context/WorkflowConversionContext';
+import { WorkflowLinks } from '../../context/WorkflowConversionContext';
 import {
   buildProjectStages,
   customerOrDepartment,
@@ -62,14 +60,13 @@ import {
   buildProjectTasks,
   daysBetween,
   formatDate,
+  milestoneConversion,
   milestoneIsOverdue,
   milestoneStatusTone,
+  orderedProjectMilestones,
   projectIsDelayed,
   projectStatusTone,
 } from '../../data/projectData';
-
-const PROJECT_MODULE = MODULES.find((module) => module.key === 'projects');
-const DETAILS_TAB = PROJECT_MODULE?.tabs.find((tab) => tab.key === 'project-details');
 
 const TABS = [
   { key: 'overview', label: 'Overview' },
@@ -135,17 +132,16 @@ function SummaryFact({ label, children }) {
 }
 
 /**
- * Project Details & Progress — tabbed project workspace modelled on the
- * Mechanical Design detail page. Engineering stages are derived from linked
- * workflow records and every stage opens its real record or module.
+ * Project Details — tabbed project workspace modelled on the Mechanical
+ * Design detail page. Engineering stages are derived from linked workflow
+ * records and every stage opens its real record or module.
  */
 export default function ProjectDetailPage() {
   const { projectId } = useParams();
   const navigate = useNavigate();
   const { hash } = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { projects, team, milestones } = useProjects();
-  const { plans } = usePlanning();
+  const { projects, team, milestones, advanceMilestone } = useProjects();
   const { concepts } = useConcept();
   const { designs } = useMechanical();
   const { analyses } = useAnalysis();
@@ -156,6 +152,7 @@ export default function ProjectDetailPage() {
   const { changes } = useEngineeringRelease();
   const { transfers } = useTransfers();
   const [stageModal, setStageModal] = useState(null);
+  const [milestoneNotice, setMilestoneNotice] = useState(null);
 
   const project = projects.find((item) => item.id === projectId);
 
@@ -168,15 +165,17 @@ export default function ProjectDetailPage() {
     [team, projectId],
   );
   const projectMilestones = useMemo(
-    () => milestones.filter((milestone) => milestone.projectId === projectId),
+    () => orderedProjectMilestones(projectId, milestones),
     [milestones, projectId],
   );
+  const nextMilestone = projectMilestones.find((row) => row.status !== 'Completed') || null;
+  const nextConversion = milestoneConversion(nextMilestone);
   const stages = useMemo(() => {
     if (!project) return [];
     const forProject = (rows) =>
       (Array.isArray(rows) ? rows : []).filter((row) => row.projectId === projectId);
     return buildProjectStages(project, {
-      plans: forProject(plans),
+      milestones: projectMilestones,
       concepts: forProject(concepts),
       designs: forProject(designs),
       analyses: forProject(analyses),
@@ -187,7 +186,7 @@ export default function ProjectDetailPage() {
       changes: forProject(changes),
       transfers: forProject(transfers),
     });
-  }, [project, projectId, plans, concepts, designs, analyses, recordsFor, boms, drawings, reviews, changes, transfers]);
+  }, [project, projectId, projectMilestones, concepts, designs, analyses, recordsFor, boms, drawings, reviews, changes, transfers]);
 
   useEffect(() => {
     if (project) sessionStorage.setItem('md-last-project-id', project.id);
@@ -250,30 +249,30 @@ export default function ProjectDetailPage() {
         'Not linked'
       ),
     ],
+    ['Customer / Department', customerOrDepartment(project)],
     [
-      'Quotation ID',
-      project.sourceQuotationId ? (
+      'Source Request ID',
+      project.sourceRequestId ? (
         <Link
-          key="source-quotation"
+          key="source-request"
           className="qr-inline-link"
-          to={`/quotation-review/${
-            project.sourceQuotationInternalId || project.sourceQuotationId
-          }`}
+          to={`/customer-sales/requests/${project.sourceRequestId}`}
         >
-          {project.sourceQuotationId}
-          {project.sourceQuotationRevision ? ` · Rev ${project.sourceQuotationRevision}` : ''}
+          {project.sourceRequestId}
         </Link>
       ) : (
-        'Not linked'
+        'Manual project'
       ),
     ],
-    ['Customer / Department', customerOrDepartment(project)],
-    ['Source Request ID', project.sourceRequestId || 'Manual project'],
+    ['Technical Assessment', project.sourceAssessmentId || 'Not linked'],
+    ['Assessment Decision', project.sourceAssessmentDecision
+      ? `${project.sourceAssessmentDecision}${project.sourceAssessmentReviewer ? ` · ${project.sourceAssessmentReviewer}` : ''}`
+      : 'Not linked'],
     ['Product / Machine', project.product],
     ['Engineering Domain', project.domain],
     ['Project Type', project.type],
     ['Project Manager', project.manager],
-    ['Technical Reviewer', project.reviewer],
+    ['Simulation Engineer', project.reviewer],
     ['Start Date', formatDate(project.start)],
     ['Target Date', formatDate(project.target)],
     ['Duration', `${duration} days`],
@@ -379,7 +378,62 @@ export default function ProjectDetailPage() {
       width: 130,
       render: (row) => <StatusBadge status={row.status} tone={milestoneStatusTone(row.status)} />,
     },
+    {
+      key: 'control',
+      label: 'Stage Control',
+      width: 150,
+      render: (row) =>
+        row.status === 'Completed' ? (
+          <span className="cell-muted">Completed</span>
+        ) : (
+          <button
+            type="button"
+            className="link-button"
+            onClick={() => advance(row)}
+            title="A stage can only advance when every earlier stage is completed."
+          >
+            {row.status === 'Planned' ? 'Start stage' : 'Complete stage'}
+          </button>
+        ),
+    },
   ];
+
+  /** Enter the next stage through its real creation page, or track it here. */
+  const runNextAction = () => {
+    if (!nextMilestone) return;
+    const result = advanceMilestone(
+      nextMilestone.id,
+      nextConversion ? 'On Track' : 'Completed',
+    );
+    if (result?.error) {
+      setMilestoneNotice({ tone: 'error', message: result.error });
+      return;
+    }
+    if (nextConversion) {
+      navigate(nextConversion.path);
+      return;
+    }
+    setMilestoneNotice({
+      tone: 'success',
+      message: `${nextMilestone.name} is complete. The next stage is now open.`,
+    });
+  };
+
+  const advance = (row) => {
+    const nextStatus = row.status === 'Planned' ? 'On Track' : 'Completed';
+    const result = advanceMilestone(row.id, nextStatus);
+    setMilestoneNotice(
+      result?.error
+        ? { tone: 'error', message: result.error }
+        : {
+            tone: 'success',
+            message:
+              nextStatus === 'Completed'
+                ? `${row.name} is complete. The next stage is now open.`
+                : `${row.name} started. The project entered this stage.`,
+          },
+    );
+  };
 
   const documentColumns = [
     { key: 'name', label: 'Document', render: (row) => <span className="cell-strong">{row.name}</span> },
@@ -471,7 +525,7 @@ export default function ProjectDetailPage() {
   ];
 
   return (
-    <PageLayout tabs={<ModuleTabs module={PROJECT_MODULE} activeTab={DETAILS_TAB} />}>
+    <PageLayout>
       <ViewPageBanner
         icon={FolderKanban}
         eyebrow={project.id}
@@ -482,7 +536,7 @@ export default function ProjectDetailPage() {
             items={[
               { label: 'Dashboard', to: '/dashboard' },
               { label: 'Project Management', to: '/projects' },
-              { label: 'Project Details & Progress' },
+              { label: 'Project Details' },
               { label: project.name },
             ]}
           />
@@ -516,7 +570,11 @@ export default function ProjectDetailPage() {
             >
               Edit Project
             </Button>
-            <ConvertRecordButton type="project" record={project} size="sm" />
+            {nextMilestone && (
+              <Button icon={nextConversion ? ArrowRight : Check} onClick={runNextAction}>
+                {nextConversion ? nextConversion.label : `Complete ${nextMilestone.name}`}
+              </Button>
+            )}
           </>
         }
       />
@@ -682,6 +740,35 @@ export default function ProjectDetailPage() {
                 </section>
               </div>
 
+              <Card
+                icon={ClipboardList}
+                title="Design Planning Information"
+                subtitle="Design planning captured on the project record — no separate design plan is needed"
+              >
+                <dl className="detail-list detail-compact">
+                  <div><dt>Design Owner</dt><dd>{project.owner || 'Not captured'}</dd></div>
+                  <div><dt>Design Responsibilities</dt><dd>{project.responsibilities || '—'}</dd></div>
+                  <div><dt>Design Objectives</dt><dd>{project.objectives || '—'}</dd></div>
+                  <div><dt>Design Scope</dt><dd>{project.scope || '—'}</dd></div>
+                  <div><dt>Functional Requirements</dt><dd>{project.functionalRequirements || '—'}</dd></div>
+                  <div><dt>Technical Requirements</dt><dd>{project.technicalRequirements || '—'}</dd></div>
+                  <div><dt>Design Constraints</dt><dd>{project.constraints || '—'}</dd></div>
+                  <div><dt>Operating Conditions</dt><dd>{project.operatingConditions || '—'}</dd></div>
+                  <div><dt>Assumptions</dt><dd>{project.assumptions || '—'}</dd></div>
+                  <div><dt>Risks</dt><dd>{project.risks || '—'}</dd></div>
+                  <div><dt>Technical Dependencies</dt><dd>{project.dependencies || '—'}</dd></div>
+                  <div><dt>Remarks</dt><dd>{project.remarks || '—'}</dd></div>
+                  <div>
+                    <dt>Conceptual Design Stage</dt>
+                    <dd>
+                      {projectMilestones.some((row) => row.name === 'Conceptual Design')
+                        ? 'Selected in this project milestone list'
+                        : 'Not selected — skipped for this project'}
+                    </dd>
+                  </div>
+                </dl>
+              </Card>
+
               <Card icon={ListChecks} title="Requirements" subtitle="Captured functional and engineering requirements">
                 <DataTable columns={requirementColumns} rows={requirements} ariaLabel="Project requirements" />
               </Card>
@@ -699,7 +786,23 @@ export default function ProjectDetailPage() {
                 />
               </Card>
 
-              <Card icon={Layers} title="Milestones" subtitle="Planned versus actual delivery dates">
+              <Card
+                icon={Layers}
+                title="Milestones"
+                subtitle="Stages run in order. A stage cannot advance until every earlier stage is complete."
+              >
+                <p className="dash-note">
+                  {nextMilestone
+                    ? `Current stage: ${nextMilestone.name}.`
+                    : projectMilestones.length
+                      ? 'All project milestones are complete.'
+                      : 'No milestones are configured for this project.'}
+                </p>
+                {milestoneNotice && (
+                  <div className={`form-banner ${milestoneNotice.tone}`} role="status">
+                    <span>{milestoneNotice.message}</span>
+                  </div>
+                )}
                 <DataTable
                   columns={milestoneColumns}
                   rows={projectMilestones}

@@ -17,42 +17,6 @@ const NEW_ROUTE = {
   'process-planning': '/manufacturing-design/process/new',
 };
 
-const WORKFLOW = [
-  'Mechanical Engineering Design',
-  'Engineering Analysis',
-  'Manufacturing Definition',
-  'Inspection & Quality Requirements',
-  'Process Planning & Instructions',
-  'Design Review & Approval',
-  'Production',
-  'Quality Control',
-];
-
-/** Workflow reference strip: modules stay separate owners; this is a mock linkage. */
-function WorkflowStrip({ activeTab }) {
-  const activeLabel = activeTab?.label;
-  return (
-    <div className="mfg-workflow">
-      <div className="mfg-workflow-track">
-        {WORKFLOW.map((step, index) => {
-          const active = step === activeLabel;
-          return (
-            <span key={step} className={`mfg-flow-step${active ? ' is-active' : ''}`}>
-              <span className="mfg-flow-index">{String(index + 1).padStart(2, '0')}</span>
-              <span className="mfg-flow-label">{step}</span>
-            </span>
-          );
-        })}
-      </div>
-      <p className="mfg-workflow-note">
-        Manufacturing Design owns manufacturing requirements and process documentation. Parts, drawings,
-        analysis evidence and release authorization remain owned by their own modules; these links are
-        mock references only.
-      </p>
-    </div>
-  );
-}
-
 /**
  * Module 08 — Manufacturing Design.
  * Exactly three horizontal, route-backed submodules; categories and technical
@@ -90,7 +54,6 @@ export default function ManufacturingModulePage() {
       }
       tabs={<ModuleTabs module={MODULE} activeTab={tab} />}
     >
-      <WorkflowStrip activeTab={tab} />
       {tab.key === 'manufacturing-definition' && <ManufacturingDefinitionTab />}
       {tab.key === 'inspection-quality' && <InspectionRequirementsTab />}
       {tab.key === 'process-planning' && <ProcessPlanningTab />}

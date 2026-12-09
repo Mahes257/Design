@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -25,10 +25,12 @@ import {
   Select,
   Textarea,
 } from '../../components/common';
+import CollapsibleFormSection, { useRevealInvalidField } from '../../components/common/CollapsibleFormSection';
+import DraftStatusBar from '../../components/drafts/DraftStatusBar';
+import useAutoSaveDraft from '../../hooks/useAutoSaveDraft';
 import { useMechanical } from '../../context/MechanicalContext';
 import { useConcept } from '../../context/ConceptContext';
 import { useProjects } from '../../context/ProjectsContext';
-import { usePlanning } from '../../context/PlanningContext';
 import { ENGINEERS, TODAY, formatDate } from '../../data/projectData';
 import { customerOrDepartment } from '../../data/projectConversion';
 import {
@@ -48,6 +50,57 @@ function emptyTech(domain) {
     accumulator[field.key] = '';
     return accumulator;
   }, {});
+}
+
+/** Design fields that are copied from the selected project record. */
+const PROJECT_PREFILL_KEYS = [
+  'priority',
+  'domain',
+  'owner',
+  'engineer',
+  'reviewer',
+  'target',
+  'description',
+  'scope',
+  'technicalNotes',
+  'objectives',
+  'functionalDescription',
+  'operatingConditions',
+  'designConstraints',
+  'assumptions',
+  'remarks',
+];
+
+/**
+ * Map a saved project onto the design fields that mean the same thing.
+ * Missing project values stay empty; nothing is invented.
+ */
+function projectPrefill(project) {
+  const domain =
+    project && DESIGN_DOMAINS.some((entry) => entry.label === project.domain)
+      ? project.domain
+      : 'Machine Design';
+  const engineers = Array.isArray(project?.engineers)
+    ? project.engineers.filter(Boolean)
+    : [];
+
+  return {
+    priority: PRIORITIES.includes(project?.priority) ? project.priority : 'Medium',
+    domain,
+    owner: project?.owner || project?.manager || '',
+    engineer: engineers[0] || project?.manager || '',
+    reviewer: project?.reviewer || '',
+    target: project?.target || '',
+    description: project?.description || '',
+    scope: project?.scope || '',
+    technicalNotes: project?.technicalRequirements || '',
+    objectives: project?.objectives || '',
+    functionalDescription: project?.functionalRequirements || '',
+    operatingConditions: project?.operatingConditions || '',
+    designConstraints: project?.constraints || '',
+    assumptions: project?.assumptions || '',
+    remarks: project?.remarks || '',
+  };
 }
 
 function formFromDesign(design) {
@@ -77,26 +130,18 @@ function formFromDesign(design) {
   };
 }
 
-function initialForm(projectId, domain, conceptId, planId) {
+function initialForm(projectId, conceptId, prefill) {
   return {
     projectId: projectId || '',
     conceptId: conceptId || '',
-    designPlanId: planId || '',
+    designPlanId: '',
     ...DESIGN_SPEC_DEFAULTS,
+    ...prefill,
     name: '',
-    domain,
-    category: categoriesForDomain(domain)[0],
-    description: '',
-    scope: '',
-    owner: 'R. Kulkarni',
-    engineer: 'D. Rao',
-    reviewer: 'N. Joshi',
+    category: categoriesForDomain(prefill.domain)[0],
     created: TODAY,
-    target: '',
     revision: 'A',
-    priority: 'Medium',
     status: 'Draft',
-    technicalNotes: '',
     cadRef: '',
   };
 }
@@ -115,9 +160,8 @@ export default function DesignFormPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { designs, parts, assemblies, addDesign, updateDesign, nextDesignId } = useMechanical();
-  const { concepts, comparisons } = useConcept();
+  const { concepts } = useConcept();
   const { projects } = useProjects();
-  const { plans } = usePlanning();
 
   const editing = useMemo(
     () => (designId ? designs.find((design) => design.id === designId) : null),
@@ -125,9 +169,6 @@ export default function DesignFormPage() {
   );
 
   const requestedDomain = searchParams.get('domain');
-  const defaultDomain = DESIGN_DOMAINS.some((entry) => entry.label === requestedDomain)
-    ? requestedDomain
-    : 'Machine Design';
   const requestedProjectId = searchParams.get('projectId');
   const requestedConceptId = searchParams.get('conceptId');
   const initialProjectId = projects.some((row) => row.id === requestedProjectId)
@@ -136,58 +177,82 @@ export default function DesignFormPage() {
   const requestedConcept = concepts.find(
     (concept) => concept.id === requestedConceptId && concept.projectId === initialProjectId,
   );
-  const initialConceptId =
-    requestedConcept?.id ||
-    comparisons.find((comparison) => comparison.projectId === initialProjectId)
-      ?.selectedConceptId ||
-    '';
+  // A concept is optional: only an explicit concept link is used.
+  const initialConceptId = requestedConcept?.id || '';
+  const initialProject = projects.find((row) => row.id === initialProjectId);
+  const initialPrefill = {
+    ...projectPrefill(initialProject),
+    ...(DESIGN_DOMAINS.some((entry) => entry.label === requestedDomain)
+      ? { domain: requestedDomain }
+      : {}),
+  };
 
   const [formId, setFormId] = useState(() => (editing ? editing.id : nextDesignId()));
-  const [domain, setDomain] = useState(editing?.domain || defaultDomain);
+  const [domain, setDomain] = useState(editing?.domain || initialPrefill.domain);
   const [form, setForm] = useState(() =>
     editing
-      ? formFromDesign({
-          ...editing,
-          conceptId:
-            editing.conceptId ??
-            comparisons.find((comparison) => comparison.projectId === editing.projectId)
-              ?.selectedConceptId ??
-            '',
-        })
-      : initialForm(
-          initialProjectId,
-          defaultDomain,
-          initialConceptId,
-          plans.find((plan) => plan.projectId === initialProjectId)?.id || '',
-        ),
+      ? formFromDesign(editing)
+      : initialForm(initialProjectId, initialConceptId, initialPrefill),
   );
   const [tech, setTech] = useState(() =>
-    editing ? { ...emptyTech(editing.domain), ...(editing.tech || {}) } : emptyTech('Machine Design'),
+    editing
+      ? { ...emptyTech(editing.domain), ...(editing.tech || {}) }
+      : emptyTech(initialPrefill.domain),
   );
+  // Fields edited by hand; a later project change must not overwrite them.
+  const manualFields = useRef(new Set());
   const [linkedPartIds, setLinkedPartIds] = useState(() => editing?.linkedPartIds || []);
   const [linkedAssemblyIds, setLinkedAssemblyIds] = useState(() => editing?.linkedAssemblyIds || []);
   const [documents, setDocuments] = useState(() => editing?.documents || []);
   const [openSections, setOpenSections] = useState({
-    info: true,
-    ownership: true,
-    scope: true,
-    requirements: true,
-    technical: true,
-    links: true,
+    info: false,
+    ownership: false,
+    scope: false,
+    requirements: false,
+    technical: false,
+    links: false,
   });
   const [errors, setErrors] = useState({});
+  useRevealInvalidField(errors);
   const [banner, setBanner] = useState(null);
+  const draft = useAutoSaveDraft({
+    moduleKey: 'mechanical-design',
+    formKey: 'design-create',
+    route: '/mechanical-design/design-register/new',
+    title: 'Design draft',
+    data: { form, tech, domain, linkedPartIds, linkedAssemblyIds, documents, formId },
+    enabled: !editing,
+    onRestore: (saved) => {
+      if (saved.form) setForm((previous) => ({ ...previous, ...saved.form }));
+      if (saved.tech) setTech((previous) => ({ ...previous, ...saved.tech }));
+      if (saved.domain) setDomain(saved.domain);
+      if (Array.isArray(saved.linkedPartIds)) setLinkedPartIds(saved.linkedPartIds);
+      if (Array.isArray(saved.linkedAssemblyIds)) setLinkedAssemblyIds(saved.linkedAssemblyIds);
+      if (Array.isArray(saved.documents)) setDocuments(saved.documents);
+      if (saved.formId) setFormId(saved.formId);
+    },
+    onReset: () => {
+      setForm(initialForm(initialProjectId, '', initialPrefill));
+      setTech(emptyTech(initialPrefill.domain));
+      setDomain(initialPrefill.domain);
+      setLinkedPartIds([]);
+      setLinkedAssemblyIds([]);
+      setDocuments([]);
+      setErrors({});
+      setBanner(null);
+    },
+  });
 
   if (designId && !editing) {
     return <Navigate to="/mechanical-design/design-register" replace />;
   }
 
   const project = projects.find((row) => row.id === form.projectId);
-  const projectPlan =
-    plans.find((plan) => plan.id === form.designPlanId) ||
-    plans.find((plan) => plan.projectId === form.projectId);
   const fields = techFieldsForDomain(domain);
-  const setField = (key, value) => setForm((previous) => ({ ...previous, [key]: value }));
+  const setField = (key, value) => {
+    manualFields.current.add(key);
+    setForm((previous) => ({ ...previous, [key]: value }));
+  };
   const setTechField = (key, value) => setTech((previous) => ({ ...previous, [key]: value }));
   const toggleSection = (key) =>
     setOpenSections((previous) => ({ ...previous, [key]: !previous[key] }));
@@ -200,6 +265,33 @@ export default function DesignFormPage() {
       category: categoriesForDomain(nextDomain)[0],
     }));
     setTech(emptyTech(nextDomain));
+  };
+
+  /**
+   * Copy the saved project record into the design form. Project fields the user
+   * has not edited are replaced, so no value from the previous project stays.
+   */
+  const applyProject = (nextProjectId) => {
+    const nextProject = projects.find((row) => row.id === nextProjectId);
+    const prefill = projectPrefill(nextProject);
+    const nextDomain = prefill.domain;
+    const domainChanged = nextDomain !== domain;
+
+    setForm((previous) => {
+      const next = { ...previous, projectId: nextProjectId, conceptId: '' };
+      PROJECT_PREFILL_KEYS.forEach((key) => {
+        if (!manualFields.current.has(key)) next[key] = prefill[key];
+      });
+      if (domainChanged) next.category = categoriesForDomain(nextDomain)[0];
+      return next;
+    });
+
+    if (domainChanged) {
+      setDomain(nextDomain);
+      setTech(emptyTech(nextDomain));
+    }
+    setLinkedPartIds([]);
+    setLinkedAssemblyIds([]);
   };
 
   const validate = (forSave) => {
@@ -235,7 +327,7 @@ export default function DesignFormPage() {
     priority: form.priority,
     status,
     technicalNotes: form.technicalNotes.trim(),
-    designPlanId: form.designPlanId || projectPlan?.id || '',
+    designPlanId: form.designPlanId || '',
     ...DESIGN_SPEC_FIELDS.reduce((accumulator, field) => {
       accumulator[field.key] = String(form[field.key] || '').trim();
       return accumulator;
@@ -292,6 +384,7 @@ export default function DesignFormPage() {
       return;
     }
     const id = persist('Draft');
+    if (!editing) draft.clearDraft();
     if (!editing) {
       navigate(`/mechanical-design/design-register/${id}/edit`, { replace: true });
       setBanner({ tone: 'success', message: `Draft ${id} saved. Continue editing or save it to the register.` });
@@ -305,7 +398,7 @@ export default function DesignFormPage() {
     const next = validate(true);
     setErrors(next);
     if (Object.keys(next).length > 0) {
-      setOpenSections({ info: true, ownership: true, scope: true, requirements: true, technical: true, links: true });
+      setOpenSections({ info: false, ownership: false, scope: false, requirements: false, technical: false, links: false });
       setBanner({ tone: 'error', message: 'Complete the required design fields before saving.' });
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
@@ -313,6 +406,7 @@ export default function DesignFormPage() {
 
     const status = form.status === 'Draft' ? 'In Design' : form.status;
     const id = persist(status);
+    if (!editing) draft.clearDraft();
     navigate(
       continueAfter
         ? `/mechanical-design/design-register/${id}`
@@ -320,30 +414,19 @@ export default function DesignFormPage() {
     );
   };
 
-  const sectionCard = (key, icon, title, subtitle, body) => {
-    const Icon = icon;
-    const open = openSections[key];
-    return (
-      <section className={`form-section-card${open ? ' is-open' : ''}`} key={key}>
-        <button
-          type="button"
-          className="form-section-head"
-          aria-expanded={open}
-          onClick={() => toggleSection(key)}
-        >
-          <span className="form-section-icon" aria-hidden="true">
-            <Icon />
-          </span>
-          <span className="form-section-text">
-            <strong>{title}</strong>
-            <span>{subtitle}</span>
-          </span>
-          <ChevronDown className="form-section-chevron" aria-hidden="true" />
-        </button>
-        {open && <div className="form-section-body">{body}</div>}
-      </section>
-    );
-  };
+  const sectionCard = (key, icon, title, subtitle, body) => (
+    <CollapsibleFormSection
+      key={key}
+      id={key}
+      icon={icon}
+      title={title}
+      description={subtitle}
+      open={Boolean(openSections[key])}
+      onToggle={() => toggleSection(key)}
+    >
+      {body}
+    </CollapsibleFormSection>
+  );
 
   const renderTechField = (field) => {
     const value = tech[field.key] ?? '';
@@ -445,6 +528,8 @@ export default function DesignFormPage() {
 
         <div className="mech-form-layout">
           <div className="mech-form-main">
+            <DraftStatusBar draft={draft} label="Design" />
+
             {sectionCard(
               'info',
               ClipboardList,
@@ -463,23 +548,9 @@ export default function DesignFormPage() {
                     ...projects.map((row) => ({ value: row.id, label: `${row.id} · ${row.name}` })),
                   ]}
                   value={form.projectId}
-                  hint={errors.projectId}
+                  hint={errors.projectId || 'Project details fill this form automatically.'}
                   aria-invalid={Boolean(errors.projectId)}
-                  onChange={(event) => {
-                    const nextProjectId = event.target.value;
-                    const nextConceptId =
-                      comparisons.find((comparison) => comparison.projectId === nextProjectId)
-                        ?.selectedConceptId || '';
-                    setForm((previous) => ({
-                      ...previous,
-                      projectId: nextProjectId,
-                      conceptId: nextConceptId,
-                      designPlanId:
-                        plans.find((plan) => plan.projectId === nextProjectId)?.id || '',
-                    }));
-                    setLinkedPartIds([]);
-                    setLinkedAssemblyIds([]);
-                  }}
+                  onChange={(event) => applyProject(event.target.value)}
                 />
                 <div className="form-field">
                   <span className="form-label">Project Name</span>
@@ -492,17 +563,33 @@ export default function DesignFormPage() {
                   <span className="form-static">{project?.sourceRequestId || 'Manual project'}</span>
                 </div>
                 <div className="form-field">
-                  <span className="form-label">Design Plan ID</span>
-                  <span className="form-static">{projectPlan?.id || 'No design plan'}</span>
-                </div>
-                <div className="form-field">
-                  <span className="form-label">Product</span>
+                  <span className="form-label">Product / Machine</span>
                   <span className="form-static">{project?.product || 'Not captured'}</span>
                 </div>
                 <div className="form-field">
                   <span className="form-label">Customer / Department</span>
                   <span className="form-static">{customerOrDepartment(project)}</span>
                 </div>
+                <div className="form-field">
+                  <span className="form-label">Project Type</span>
+                  <span className="form-static">{project?.type || 'Not captured'}</span>
+                </div>
+                <div className="form-field">
+                  <span className="form-label">Project Manager</span>
+                  <span className="form-static">
+                    {project?.manager || project?.owner || 'Not captured'}
+                  </span>
+                </div>
+                <div className="form-field">
+                  <span className="form-label">Planned Start</span>
+                  <span className="form-static">
+                    {project?.start ? formatDate(project.start) : 'Not set'}
+                  </span>
+                </div>
+                <p className="form-note form-grid-full">
+                  Project details are filled from the saved project record. You can change any
+                  field on this form for this design item.
+                </p>
                 <Select
                   id="design-concept"
                   label="Selected Concept"
@@ -510,7 +597,7 @@ export default function DesignFormPage() {
                     {
                       value: '',
                       label: concepts.some((concept) => concept.projectId === form.projectId)
-                        ? 'No concept linked'
+                        ? 'No concept selected'
                         : 'No concepts for this project',
                     },
                     ...concepts
@@ -521,7 +608,7 @@ export default function DesignFormPage() {
                       })),
                   ]}
                   value={form.conceptId || ''}
-                  hint="Links this design to a concept selected in Conceptual Design."
+                  hint="Optional. Links this design to a concept selected in Conceptual Design."
                   onChange={(event) => setField('conceptId', event.target.value)}
                 />
                 <Select
@@ -557,6 +644,7 @@ export default function DesignFormPage() {
                   label="Priority"
                   options={PRIORITIES.map((priority) => ({ value: priority, label: priority }))}
                   value={form.priority}
+                  hint="Filled from the project. Change it only if this design item differs."
                   onChange={(event) => setField('priority', event.target.value)}
                 />
                 <Select
@@ -602,7 +690,7 @@ export default function DesignFormPage() {
                 />
                 <Select
                   id="design-reviewer"
-                  label="Technical Reviewer"
+                  label="Simulation Engineer"
                   options={ENGINEERS.map((engineer) => ({ value: engineer, label: engineer }))}
                   value={form.reviewer}
                   onChange={(event) => setField('reviewer', event.target.value)}
@@ -700,13 +788,14 @@ export default function DesignFormPage() {
               </div>,
             )}
 
-            {sectionCard(
-              'technical',
-              Cog,
-              `${domain} Technical Fields`,
-              'Fields change with the engineering domain selected above',
-              <div className="form-grid">{fields.map((field) => renderTechField(field))}</div>,
-            )}
+            {fields.length > 0 &&
+              sectionCard(
+                'technical',
+                Cog,
+                `${domain} Technical Fields`,
+                'Fields change with the engineering domain selected above',
+                <div className="form-grid">{fields.map((field) => renderTechField(field))}</div>,
+              )}
 
             {sectionCard(
               'links',

@@ -323,11 +323,6 @@ export default function ProcessPlanningTab() {
         />
       </section>
 
-      <p className="mech-footnote">
-        Process plans reference drawings and inspection requirements; they do not execute manufacturing.
-        Production execution belongs to Production, and inspection results belong to Quality Control.
-      </p>
-
       <Modal
         open={Boolean(submitTarget)}
         onClose={() => setSubmitTarget(null)}

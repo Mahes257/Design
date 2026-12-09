@@ -12,11 +12,11 @@ import {
   ArrowRightLeft,
   PackageCheck,
   BarChart3,
+  Warehouse,
+  FolderOpen,
   Settings,
   Handshake,
   MessagesSquare,
-  ShieldCheck,
-  FileSearch,
   GitPullRequest,
   FlaskConical,
 } from 'lucide-react';
@@ -56,7 +56,7 @@ export const MODULES = [
     base: '/customer-sales',
     icon: Handshake,
     description:
-      'Receive and manage customer, R&D / PDE, service and inter-department requests through one register, technical assessment and customer quotation workflow.',
+      'Receive and manage customer, R&D / PDE, service and inter-department requests through one register, technical assessment and project conversion.',
     cta: 'Add New Request',
     kpiPrefix: 'REQ',
     tabs: [
@@ -70,11 +70,6 @@ export const MODULES = [
         label: 'Technical Assessment',
         path: '/customer-sales/assessment',
       },
-      {
-        key: 'quotation-commercial',
-        label: 'Quotation & Commercial Review',
-        path: '/customer-sales/commercial',
-      },
     ],
   },
   defineModule({
@@ -82,20 +77,9 @@ export const MODULES = [
     label: 'Customer Enquiry / Requirement',
     base: '/customer-enquiries',
     icon: MessagesSquare,
-    description: 'Capture and qualify customer requirements before quotation or engineering project creation.',
+    description: 'Capture and qualify customer requirements before engineering request registration and project creation.',
     cta: 'New Enquiry',
     kpiPrefix: 'ENQ',
-    tabs: [],
-  }),
-  defineModule({
-    key: 'quotation-review',
-    label: 'Quotation & Technical Review',
-    base: '/quotation-review',
-    icon: FileSearch,
-    description:
-      'Track technical feasibility, preliminary estimating and quotation preparation before customer acceptance.',
-    cta: 'New Quotation',
-    kpiPrefix: 'QTN',
     tabs: [],
   }),
   defineModule({
@@ -106,23 +90,7 @@ export const MODULES = [
     description: 'Plan, staff and track mechanical design projects from kick-off to closure.',
     cta: 'Create Project',
     kpiPrefix: 'PRJ',
-    tabs: [
-      { key: 'projects', label: 'Projects' },
-      { key: 'project-details', label: 'Project Details & Progress', slug: 'project-details' },
-    ],
-  }),
-  defineModule({
-    key: 'planning',
-    label: 'Design Planning',
-    base: '/design-planning',
-    icon: ClipboardList,
-    description: 'Create project design plans and track assigned engineering tasks, milestones and progress.',
-    cta: 'Create Design Plan',
-    kpiPrefix: 'PLN',
-    tabs: [
-      { key: 'design-plans', label: 'Design Plans' },
-      { key: 'tasks-progress', label: 'Tasks & Progress', slug: 'tasks-progress' },
-    ],
+    tabs: [{ key: 'projects', label: 'Projects' }],
   }),
   defineModule({
     key: 'conceptual',
@@ -284,7 +252,7 @@ export const MODULES = [
    * Engineering Release & Transfer (/transfers) is an internal workflow target,
    * not a sidebar module: BOM and drawing conversions create transfer records
    * here, and projects and reports read them. It is intentionally absent from
-   * LIFECYCLE_GROUPS so its tabs, page title and breadcrumbs resolve without
+   * NAV_ITEMS so its tabs, page title and breadcrumbs resolve without
    * adding a sidebar entry.
    */
   defineModule({
@@ -303,6 +271,16 @@ export const MODULES = [
       { key: 'transfer-tracking', label: 'Transfer Tracking', slug: 'tracking' },
       { key: 'transfer-history', label: 'Transfer History', slug: 'history' },
     ],
+  }),
+  defineModule({
+    key: 'documents',
+    label: 'Documents',
+    base: '/documents',
+    icon: FolderOpen,
+    description: 'One document library for engineering records across every module.',
+    cta: 'Upload Document',
+    kpiPrefix: 'DOC',
+    tabs: [],
   }),
   defineModule({
     key: 'reports',
@@ -359,107 +337,80 @@ function moduleItem(moduleKey) {
 }
 
 /**
- * The sidebar's manufacturing lifecycle model. Existing modules keep their
- * current URLs; only the grouping and navigation labels change. Destinations
- * without an implementation yet use the shared placeholder dashboard.
+ * The sidebar is one flat list of 17 entries, in fixed ERP order. Every entry
+ * is a real module route, except Materials Management, which is display-only
+ * until that module is built. Submodules stay as tabs inside their module page.
  */
-export const LIFECYCLE_GROUPS = [
+export const NAV_ITEMS = [
+  {
+    key: 'dashboard',
+    label: DASHBOARD.label,
+    path: DASHBOARD.path,
+    icon: DASHBOARD.icon,
+    matchPaths: ['/dashboard', '/'],
+    searchTerms: ['home', 'overview'],
+  },
   {
     key: 'customer-sales',
     label: 'Enquiry & Request Management',
-    icon: Handshake,
     path: '/customer-sales',
-    matchPaths: ['/customer-sales', '/customer-enquiries', '/quotation-review'],
+    icon: Handshake,
+    matchPaths: ['/customer-sales', '/customer-enquiries'],
     searchTerms: [
       'customer',
       'sales',
       'enquiry',
       'request',
       'requirement',
-      'quotation',
       'technical review',
       'service',
       'r&d',
       'inter-department',
     ],
   },
+  moduleItem('projects'),
+  moduleItem('conceptual'),
+  moduleItem('mechanical'),
+  moduleItem('analysis'),
+  moduleItem('engineering-analysis'),
+  moduleItem('manufacturing'),
+  moduleItem('cad'),
+  moduleItem('bom'),
+  moduleItem('approvals'),
+  moduleItem('engineering-release'),
+  moduleItem('design-handover'),
   {
-    key: 'project-engineering',
-    label: 'Project & Engineering',
-    icon: Cog,
-    items: [
-      moduleItem('projects'),
-      moduleItem('planning'),
-      moduleItem('conceptual'),
-      moduleItem('mechanical'),
-      moduleItem('analysis'),
-      moduleItem('engineering-analysis'),
-      moduleItem('manufacturing'),
-      moduleItem('bom'),
-      moduleItem('cad'),
-    ],
+    key: 'materials',
+    label: 'Materials Management',
+    path: null,
+    icon: Warehouse,
+    comingSoon: true,
+    searchTerms: ['material', 'materials', 'inventory', 'stock', 'store', 'raw material'],
   },
-  {
-    key: 'approval-release',
-    label: 'Engineering Approval & Release',
-    icon: ClipboardCheck,
-    items: [
-      moduleItem('approvals'),
-      moduleItem('engineering-release'),
-      moduleItem('design-handover'),
-    ],
-  },
-  {
-    key: 'administration',
-    label: 'Administration',
-    icon: ShieldCheck,
-    items: [moduleItem('reports'), moduleItem('settings')],
-  },
+  moduleItem('documents'),
+  moduleItem('reports'),
+  moduleItem('settings'),
 ];
 
-/** The lifecycle entry addressed by a path, or null. */
+/** The sidebar entry addressed by a path, or null. */
 export function findLifecycleItem(pathname) {
   const path = normalizePath(pathname);
   let match = null;
 
-  for (const group of LIFECYCLE_GROUPS) {
-    if (
-      group.path &&
-      group.matchPaths?.some(
-        (ownedPath) => path === ownedPath || path.startsWith(`${ownedPath}/`),
-      )
-    ) {
-      return {
-        key: group.key,
-        label: group.label,
-        path: group.path,
-        icon: group.icon,
-        module: null,
-        isPlaceholder: false,
-      };
-    }
+  for (const item of NAV_ITEMS) {
+    /* Display-only entries own no route. */
+    if (!item.path) continue;
 
-    for (const item of group.items || []) {
-      const ownsPath = item.isPlaceholder
-        ? path === item.path
-        : path === item.path || path.startsWith(`${item.path}/`);
+    const ownsPath = item.matchPaths
+      ? item.matchPaths.some(
+          (ownedPath) => path === ownedPath || path.startsWith(`${ownedPath}/`),
+        )
+      : path === item.path || path.startsWith(`${item.path}/`);
 
-      if (ownsPath && (!match || item.path.length > match.path.length)) match = item;
-    }
+    if (ownsPath && (!match || item.path.length > match.path.length)) match = item;
   }
 
   return match;
-}
-
-/** The lifecycle group that owns the current path, or null. */
-export function findLifecycleGroup(pathname) {
-  const item = findLifecycleItem(pathname);
-  if (!item) return null;
-  return (
-    LIFECYCLE_GROUPS.find(
-      (group) => group.key === item.key || group.items?.includes(item),
-    ) || null
-  );
 }
 
 /** Normalise a pathname for lookup (strip trailing slashes). */
@@ -532,7 +483,5 @@ export function findPageMeta(pathname) {
   };
 }
 
-/** Flattened lifecycle entries, useful for navigation audits and search. */
-export const SIDEBAR_ITEMS = LIFECYCLE_GROUPS.flatMap((group) =>
-  group.path ? [group] : group.items,
-);
+/** Flat sidebar entries, useful for navigation audits and search. */
+export const SIDEBAR_ITEMS = NAV_ITEMS;

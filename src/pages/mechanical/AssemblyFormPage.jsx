@@ -24,6 +24,9 @@ import {
   StatusBadge,
   Textarea,
 } from '../../components/common';
+import CollapsibleFormSection, { useRevealInvalidField } from '../../components/common/CollapsibleFormSection';
+import DraftStatusBar from '../../components/drafts/DraftStatusBar';
+import useAutoSaveDraft from '../../hooks/useAutoSaveDraft';
 import { useMechanical } from '../../context/MechanicalContext';
 import { useProjects } from '../../context/ProjectsContext';
 import { ENGINEERS, TODAY, formatDate } from '../../data/projectData';
@@ -93,9 +96,29 @@ export default function AssemblyFormPage() {
     return initialForm(parentAssembly?.projectId || projects[0]?.id, parent);
   });
   const [attachments, setAttachments] = useState(() => editing?.attachments || []);
-  const [openSections, setOpenSections] = useState({ info: true, content: true });
+  const [openSections, setOpenSections] = useState({ info: false, content: false });
   const [errors, setErrors] = useState({});
+  useRevealInvalidField(errors);
   const [banner, setBanner] = useState(null);
+  const draft = useAutoSaveDraft({
+    moduleKey: 'mechanical-design',
+    formKey: 'assembly-create',
+    route: '/mechanical-design/parts-assemblies/assemblies/new',
+    title: 'Assembly draft',
+    data: { form, attachments, formId },
+    enabled: !editing,
+    onRestore: (saved) => {
+      if (saved.form) setForm((previous) => ({ ...previous, ...saved.form }));
+      setAttachments(Array.isArray(saved.attachments) ? saved.attachments : []);
+      if (saved.formId) setFormId(saved.formId);
+    },
+    onReset: () => {
+      setForm(initialForm(projects[0]?.id, ''));
+      setAttachments([]);
+      setErrors({});
+      setBanner(null);
+    },
+  });
 
   if (assemblyId && !editing) {
     return <Navigate to="/mechanical-design/parts-assemblies" replace />;
@@ -173,6 +196,7 @@ export default function AssemblyFormPage() {
       return;
     }
     const id = persist('Draft');
+    if (!editing) draft.clearDraft();
     if (!editing) {
       navigate(`/mechanical-design/parts-assemblies/assemblies/${id}/edit`, { replace: true });
       setBanner({ tone: 'success', message: `Draft ${id} saved. Add components from the assembly structure.` });
@@ -186,13 +210,14 @@ export default function AssemblyFormPage() {
     const next = validate(true);
     setErrors(next);
     if (Object.keys(next).length > 0) {
-      setOpenSections({ info: true, content: true });
+      setOpenSections({ info: false, content: false });
       setBanner({ tone: 'error', message: 'Complete the required assembly fields before saving.' });
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
     const status = form.status === 'Draft' ? 'In Design' : form.status;
     persist(status);
+    if (!editing) draft.clearDraft();
     navigate(
       continueAfter
         ? '/mechanical-design/parts-assemblies?view=structure'
@@ -200,30 +225,19 @@ export default function AssemblyFormPage() {
     );
   };
 
-  const sectionCard = (key, icon, title, subtitle, body) => {
-    const Icon = icon;
-    const open = openSections[key];
-    return (
-      <section className={`form-section-card${open ? ' is-open' : ''}`} key={key}>
-        <button
-          type="button"
-          className="form-section-head"
-          aria-expanded={open}
-          onClick={() => toggleSection(key)}
-        >
-          <span className="form-section-icon" aria-hidden="true">
-            <Icon />
-          </span>
-          <span className="form-section-text">
-            <strong>{title}</strong>
-            <span>{subtitle}</span>
-          </span>
-          <ChevronDown className="form-section-chevron" aria-hidden="true" />
-        </button>
-        {open && <div className="form-section-body">{body}</div>}
-      </section>
-    );
-  };
+  const sectionCard = (key, icon, title, subtitle, body) => (
+    <CollapsibleFormSection
+      key={key}
+      id={key}
+      icon={icon}
+      title={title}
+      description={subtitle}
+      open={Boolean(openSections[key])}
+      onToggle={() => toggleSection(key)}
+    >
+      {body}
+    </CollapsibleFormSection>
+  );
 
   return (
     <PageLayout
@@ -275,6 +289,8 @@ export default function AssemblyFormPage() {
 
         <div className="mech-form-layout">
           <div className="mech-form-main">
+            <DraftStatusBar draft={draft} label="Assembly" />
+
             {sectionCard(
               'info',
               ClipboardList,

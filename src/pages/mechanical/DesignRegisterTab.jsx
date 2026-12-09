@@ -12,7 +12,6 @@ import {
   Filter,
   History,
   Pencil,
-  Plus,
   RefreshCw,
   SlidersHorizontal,
   X,
@@ -447,20 +446,6 @@ export default function DesignRegisterTab() {
                 </>
               )}
             </Dropdown>
-            <Button
-              variant="secondary"
-              icon={Plus}
-              size="sm"
-              onClick={() =>
-                navigate(
-                  activeDomain
-                    ? `/mechanical-design/design-register/new?domain=${encodeURIComponent(activeDomain.label)}`
-                    : '/mechanical-design/design-register/new',
-                )
-              }
-            >
-              New Design Item
-            </Button>
           </>
         }
         count={pageInfo}
@@ -671,11 +656,6 @@ export default function DesignRegisterTab() {
           }}
         />
       </section>
-
-      <p className="mech-footnote">
-        CAD references in this register are links to Drawing &amp; CAD Management ({'CAD-xxx'}).
-        Design files and binaries are managed there, never in this module.
-      </p>
 
       <Modal
         open={Boolean(pendingArchive)}

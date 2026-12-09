@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRightLeft,
   ClipboardCheck,
+  Clock3,
   Download,
   Eye,
   FilePlus2,
@@ -207,17 +208,41 @@ export default function ReviewRegisterTab() {
 
   return (
     <>
+      <KpiGrid className="approvals-kpi-grid">
+        <StatCard
+          icon={ClipboardCheck}
+          label="All Reviews"
+          value={String(counts.all)}
+          sub="Complete review register"
+          tone="teal"
+        />
+        <StatCard
+          icon={Clock3}
+          label="Pending Reviews"
+          value={String(counts.pending)}
+          sub="Awaiting a stage decision"
+          tone="orange"
+        />
+        <StatCard
+          icon={Eye}
+          label="Assigned Reviews"
+          value={String(counts.assigned)}
+          sub={`Assigned to ${reviewerPersona}`}
+          tone="blue"
+        />
+        <StatCard
+          icon={FilePlus2}
+          label="New Review"
+          value={String(counts.new)}
+          sub="Draft reviews not yet submitted"
+          tone="purple"
+        />
+      </KpiGrid>
+
       <SectionNav sections={SECTIONS} active={section} onChange={setSection} counts={counts} />
 
       {(section === 'all' || section === 'pending' || section === 'assigned') && (
         <>
-          <KpiGrid className="approvals-kpi-grid">
-            <StatCard icon={ClipboardCheck} label={section === 'all' ? 'All Reviews' : section === 'pending' ? 'Pending Reviews' : 'Assigned Reviews'} value={String(scopeRows.length)} sub={section === 'assigned' ? `Assigned to ${reviewerPersona}` : 'Current review register scope'} tone="teal" />
-            <StatCard icon={Eye} label="Open Reviews" value={String(scopeRows.filter((row) => row.status !== 'Draft').length)} sub="Submitted submissions" tone="blue" />
-            <StatCard icon={Send} label="Drafts" value={String(scopeRows.filter((row) => row.status === 'Draft').length)} sub="Not in the approval workflow" tone="orange" />
-            <StatCard icon={History} label="Released Revisions" value={String(scopeRows.filter((row) => row.status === 'Released').length)} sub="Controlled exact revisions" tone="emerald" />
-          </KpiGrid>
-
           <Toolbar
             left={
               <>
@@ -231,7 +256,6 @@ export default function ReviewRegisterTab() {
               <>
                 <SearchInput id="approval-register-search" value={table.search} onChange={table.setSearch} placeholder="Search review, deliverable, project…" ariaLabel="Search reviews" />
                 <Button variant="secondary" size="sm" icon={Download} onClick={exportCurrent}>Export</Button>
-                <Button icon={Plus} size="sm" onClick={() => navigate('/design-review/new')}>New Review</Button>
               </>
             }
             count={pageInfo}
@@ -283,10 +307,6 @@ export default function ReviewRegisterTab() {
               pageSizeOptions={[5, 10, 25]}
             />
           </section>
-          <p className="mech-footnote">
-            A review ID belongs to one deliverable revision. Approvals are local simulation records only; they do not
-            provide backend authorization or a legally binding approval.
-          </p>
         </>
       )}
 

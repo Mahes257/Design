@@ -385,7 +385,6 @@ export default function EngineeringReviewTab() {
                 </div>
                 </>
               )}
-              <p className="mech-footnote approvals-pad-x">This module displays linked evidence references only. It does not generate calculations or certify FEA results.</p>
             </section>
           )}
 

@@ -3,7 +3,7 @@
  *
  * One register for four request sources (Customer, R&D / PDE, Service,
  * Inter-Department), with source-specific requirement fields, a technical
- * assessment workflow and a customer-only quotation / commercial review.
+ * technical assessment workflow. An approved assessment converts into a project.
  *
  * Frontend only. Records hydrate from (and persist through) the module's
  * context; nothing is sent to a server.
@@ -70,10 +70,6 @@ export const REQUEST_STATUSES = [
   'Returned for Clarification',
   'Accepted',
   'Rejected',
-  'Quotation in Progress',
-  'Submitted to Customer',
-  'Quotation Accepted',
-  'Quotation Rejected',
   'Converted to Project',
   'Closed',
 ];
@@ -87,10 +83,6 @@ export const REQUEST_STATUS_TONES = {
   'Returned for Clarification': 'orange',
   Accepted: 'green',
   Rejected: 'red',
-  'Quotation in Progress': 'blue',
-  'Submitted to Customer': 'orange',
-  'Quotation Accepted': 'green',
-  'Quotation Rejected': 'red',
   'Converted to Project': 'green',
   Closed: 'gray',
 };
@@ -135,31 +127,12 @@ export const FEASIBILITY_OPTIONS = {
 
 export const CLARIFICATION_STATUSES = ['Not Required', 'Open', 'Responded', 'Closed'];
 
-export const QUOTATION_STAGES = [
-  'Draft',
-  'Technical Review',
-  'Commercial Review',
-  'Submitted to Customer',
-  'Accepted',
-  'Rejected',
-];
-
-export const QUOTATION_STAGE_TONES = {
-  Draft: 'gray',
-  'Technical Review': 'purple',
-  'Commercial Review': 'blue',
-  'Submitted to Customer': 'orange',
-  Accepted: 'green',
-  Rejected: 'red',
-};
-
 export const REQUEST_DOCUMENT_CATEGORIES = [
   'Customer Drawing',
   'Technical Specification',
   'Reference Document',
   'Supporting Document',
   'Service Report',
-  'Commercial Document',
 ];
 
 export const ATTACHMENT_SIZE_LIMIT_NOTICE =
@@ -274,7 +247,12 @@ export const SOURCE_FIELDS = {
 
 /** Every source-specific key, used to keep values when the source changes. */
 export const ALL_SOURCE_KEYS = [
-  ...new Set(Object.values(SOURCE_FIELDS).flatMap((fields) => fields.map((row) => row.key))),
+  ...new Set([
+    ...Object.values(SOURCE_FIELDS).flatMap((fields) => fields.map((row) => row.key)),
+    // Stable department ids travel with the two inter-department department names.
+    'fromDepartmentId',
+    'toDepartmentId',
+  ]),
 ];
 
 /** Register requester label for a record. */
@@ -396,6 +374,13 @@ export function validateRequestForm(form, mode = 'full') {
     if (form.source === 'Customer' && email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       errors.customerEmail = 'Enter a valid email address.';
     }
+    if (form.source === 'Inter-Department') {
+      const from = String(form.sourceFields?.requestingDepartment || '').trim().toLowerCase();
+      const to = String(form.sourceFields?.requiredByDepartment || '').trim().toLowerCase();
+      if (from && to && from === to) {
+        errors.requiredByDepartment = 'Receiving department must differ from the requesting department.';
+      }
+    }
   }
 
   return errors;
@@ -421,11 +406,16 @@ export function emptyAssessment() {
     reviewDate: '',
     reviewComments: '',
     clarificationRequired: 'No',
+    clarificationSubject: '',
+    clarificationReason: '',
+    clarificationRequestedFrom: '',
+    clarificationRaisedAt: '',
+    clarificationRequiredBy: '',
     clarificationQuestions: '',
     clarificationResponse: '',
     clarificationStatus: 'Not Required',
-    clarificationRaisedAt: '',
     clarificationRespondedAt: '',
+    clarificationRespondedBy: '',
     clarificationDocuments: [],
     feasibility: {
       technical: '',
@@ -545,10 +535,6 @@ export function decisionError(record, decision, comments) {
 /* Conversion eligibility                                              */
 /* ------------------------------------------------------------------ */
 
-export function requiresQuotation(record) {
-  return record?.source === 'Customer';
-}
-
 export function conversionEligibility(record) {
   if (!record) return { eligible: false, reason: 'Request not found.' };
   if (record.linkedProjectId) {
@@ -561,188 +547,13 @@ export function conversionEligibility(record) {
   if (['Rejected', 'Closed', 'Draft'].includes(record.status)) {
     return { eligible: false, reason: `${record.status} requests cannot create a project.` };
   }
-  if (requiresQuotation(record)) {
-    if (record.status !== 'Quotation Accepted') {
-      return {
-        eligible: false,
-        reason: 'Only an accepted customer quotation is eligible for project creation.',
-      };
-    }
-    return { eligible: true, reason: 'Accepted quotation is ready for project creation.' };
-  }
-  if (record.status !== 'Accepted') {
+  if (record.status !== 'Accepted' || record.assessment?.decision !== 'Accepted') {
     return {
       eligible: false,
-      reason:
-        record.status === 'Quotation in Progress' || record.status === 'Submitted to Customer'
-          ? 'The request must be technically accepted before project creation.'
-          : `The request must be technically accepted first (current status: ${record.status}).`,
+      reason: `The technical assessment must be approved and accepted first (current status: ${record.status}).`,
     };
   }
-  return { eligible: true, reason: 'Accepted request is ready for project creation.' };
-}
-
-/* ------------------------------------------------------------------ */
-/* Quotation / commercial helpers                                      */
-/* ------------------------------------------------------------------ */
-
-export function emptyCommercial() {
-  return {
-    cost: {
-      reference: '',
-      estimatedCost: '',
-      materialCost: '',
-      engineeringCost: '',
-      otherCost: '',
-      bomReference: '',
-      notes: '',
-    },
-    technical: {
-      quotationNumber: '',
-      revision: 'A',
-      date: '',
-      scope: '',
-      specifications: '',
-      delivery: '',
-      terms: '',
-      documents: [],
-    },
-    commercialReview: {
-      reviewer: '',
-      price: '',
-      taxes: '',
-      paymentTerms: '',
-      deliveryTerms: '',
-      validity: '',
-      remarks: '',
-      status: 'Not Started',
-    },
-    submission: { date: '', reference: '', by: '', document: '', remarks: '' },
-    acceptance: { decision: '', date: '', poReference: '', remarks: '', documents: [] },
-    stage: 'Draft',
-    stageHistory: [],
-  };
-}
-
-export function hydrateCommercial(commercial) {
-  const base = emptyCommercial();
-  if (!commercial) return null;
-  return {
-    ...base,
-    ...commercial,
-    cost: { ...base.cost, ...(commercial.cost || {}) },
-    commercialReview: { ...base.commercialReview, ...(commercial.commercialReview || {}) },
-    submission: { ...base.submission, ...(commercial.submission || {}) },
-    technical: {
-      ...base.technical,
-      ...(commercial.technical || {}),
-      documents: Array.isArray(commercial.technical?.documents)
-        ? commercial.technical.documents
-        : [],
-    },
-    acceptance: {
-      ...base.acceptance,
-      ...(commercial.acceptance || {}),
-      documents: Array.isArray(commercial.acceptance?.documents)
-        ? commercial.acceptance.documents
-        : [],
-    },
-    stageHistory: Array.isArray(commercial.stageHistory) ? commercial.stageHistory : [],
-  };
-}
-
-export function mergeCommercial(current, patch = {}) {
-  const base = hydrateCommercial(current) || emptyCommercial();
-  return {
-    ...base,
-    ...patch,
-    cost: { ...base.cost, ...(patch.cost || {}) },
-    technical: {
-      ...base.technical,
-      ...(patch.technical || {}),
-      documents: patch.technical?.documents ?? base.technical.documents,
-    },
-    commercialReview: {
-      ...base.commercialReview,
-      ...(patch.commercialReview || {}),
-    },
-    submission: { ...base.submission, ...(patch.submission || {}) },
-    acceptance: {
-      ...base.acceptance,
-      ...(patch.acceptance || {}),
-      documents: patch.acceptance?.documents ?? base.acceptance.documents,
-    },
-    stageHistory: base.stageHistory,
-  };
-}
-
-export function quotationEligibility(record) {
-  if (!record) return { eligible: false, reason: 'Request not found.' };
-  if (!requiresQuotation(record)) {
-    return {
-      eligible: false,
-      reason: `${record.source} requests do not require a customer quotation.`,
-    };
-  }
-  const allowed = [
-    'Accepted',
-    'Quotation in Progress',
-    'Submitted to Customer',
-    'Quotation Accepted',
-    'Quotation Rejected',
-    'Converted to Project',
-  ];
-  if (!allowed.includes(record.status)) {
-    return {
-      eligible: false,
-      reason: 'The customer request must be technically accepted before quotation work.',
-    };
-  }
-  return { eligible: true, reason: 'Customer request is ready for quotation.' };
-}
-
-export function nextQuotationNumber(requests = [], existingQuotations = []) {
-  const numbers = [
-    ...existingQuotations.map((row) => row.quotationRef || row.id),
-    ...requests.map((row) => row.commercial?.technical?.quotationNumber),
-  ].filter(Boolean);
-
-  const max = numbers.reduce((highest, value) => {
-    const match = String(value).match(/^QTN-(\d{4})-(\d+)/);
-    if (!match) return highest;
-    return Math.max(highest, Number(match[2]));
-  }, 0);
-
-  return `QTN-2026-${String(max + 1).padStart(3, '0')}`;
-}
-
-/** Validate the current quotation stage before it advances. */
-export function quotationStageError(commercial, stage) {
-  const value = (input) => String(input ?? '').trim();
-  const technical = commercial?.technical || {};
-  const review = commercial?.commercialReview || {};
-  const submission = commercial?.submission || {};
-
-  if (stage === 'Technical Review') {
-    if (!value(technical.quotationNumber)) return 'Record the quotation number.';
-    if (!value(technical.scope)) return 'Describe the product / scope being quoted.';
-    if (!value(technical.specifications)) return 'Record the technical specifications.';
-  }
-  if (stage === 'Commercial Review') {
-    if (!value(technical.delivery)) return 'Record delivery expectations.';
-    if (!value(technical.terms)) return 'Record the technical terms.';
-  }
-  if (stage === 'Submitted to Customer') {
-    if (!value(review.price) || Number(review.price) <= 0) return 'Enter the quoted price.';
-    if (!value(review.reviewer)) return 'Assign a commercial reviewer.';
-    if (!value(review.paymentTerms)) return 'Record the payment terms.';
-    if (!value(review.deliveryTerms)) return 'Record the delivery terms.';
-    if (!value(review.validity)) return 'Record the quotation validity period.';
-    if (!value(submission.date)) return 'Record the submission date.';
-    if (!value(submission.reference)) return 'Record the submission reference.';
-    if (!value(submission.by)) return 'Record who submitted the quotation.';
-  }
-  return '';
+  return { eligible: true, reason: 'Approved technical assessment is ready for project conversion.' };
 }
 
 /* ------------------------------------------------------------------ */
@@ -782,7 +593,6 @@ export function hydrateRequest(record) {
     documents: Array.isArray(record.documents) ? record.documents : [],
     history: Array.isArray(record.history) ? record.history : [],
     assessment: hydrateAssessment(record.assessment),
-    commercial: hydrateCommercial(record.commercial),
     linkedProjectId: record.linkedProjectId || '',
     conversion: record.conversion || null,
     createdAt: record.createdAt || TODAY,
@@ -796,7 +606,7 @@ const LEGACY_STATUS_MAP = {
   'Under Technical Review': 'Under Initial Review',
   'Clarification Required': 'Clarification Required',
   'Ready for Quotation': 'Accepted',
-  'Quotation Prepared': 'Quotation in Progress',
+  'Quotation Prepared': 'Accepted',
   Closed: 'Closed',
 };
 
@@ -804,7 +614,7 @@ const LEGACY_STATUS_MAP = {
 export function requestFromEnquiry(enquiry) {
   if (!enquiry?.id) return null;
   const status = LEGACY_STATUS_MAP[enquiry.status] || 'Draft';
-  const accepted = ['Accepted', 'Quotation in Progress'].includes(status);
+  const accepted = status === 'Accepted';
   const clarified = enquiry.clarifications?.find((row) => row.status === 'Open');
   const lastResponded = [...(enquiry.clarifications || [])].reverse().find((row) => row.response);
 
@@ -830,7 +640,7 @@ export function requestFromEnquiry(enquiry) {
       materials: enquiry.specs?.materials || 'Confirmed during technical review.',
       effort: 'Engineering effort confirmed during technical review.',
       risks: '',
-      comments: 'Technical requirement reviewed and accepted for quotation.',
+      comments: 'Technical requirement reviewed and accepted.',
     });
     assessment.decision = 'Accepted';
     assessment.decisionBy = enquiry.engineeringContact || 'N. Joshi';
@@ -846,35 +656,6 @@ export function requestFromEnquiry(enquiry) {
       },
     ];
   }
-
-  const commercial =
-    status === 'Quotation in Progress'
-      ? {
-          ...emptyCommercial(),
-          technical: {
-            ...emptyCommercial().technical,
-            quotationNumber: enquiry.quotationRef || '',
-            date: String(enquiry.updatedAt || '').slice(0, 10),
-            scope: enquiry.subject,
-            specifications: Object.values(enquiry.specs || {})
-              .filter(Boolean)
-              .slice(0, 3)
-              .join(' · '),
-            terms: 'Technical basis accepted with this enquiry.',
-          },
-          stage: 'Commercial Review',
-          legacyQuotationId: enquiry.quotationRef || '',
-          stageHistory: [
-            {
-              id: `${enquiry.id}-QS-01`,
-              stage: 'Commercial Review',
-              at: enquiry.updatedAt,
-              by: enquiry.salesContact || 'Sales',
-              note: `Existing quotation ${enquiry.quotationRef} prepared in the quotation register.`,
-            },
-          ],
-        }
-      : null;
 
   return hydrateRequest({
     id: enquiry.id,
@@ -912,7 +693,6 @@ export function requestFromEnquiry(enquiry) {
     },
     documents: (enquiry.documents || []).map((doc) => ({ ...doc })),
     assessment,
-    commercial,
     history: (enquiry.history || []).map((entry) => ({ ...entry })),
     createdAt: enquiry.createdAt || enquiry.enquiryDate,
     updatedAt: enquiry.updatedAt || enquiry.enquiryDate,

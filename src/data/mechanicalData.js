@@ -121,15 +121,6 @@ export const DOMAIN_TECH_FIELDS = {
     { key: 'material', label: 'Material', type: 'select', options: MATERIALS },
     { key: 'designNotes', label: 'Design Notes', type: 'textarea' },
   ],
-  'Product Design': [
-    { key: 'productType', label: 'Product Type', type: 'text', placeholder: 'e.g. Wall-mounted drive enclosure' },
-    { key: 'productModel', label: 'Product Model', type: 'text', placeholder: 'e.g. ATV-630' },
-    { key: 'componentCategory', label: 'Component Category', type: 'select', options: ['Architecture', 'Component', 'Enclosure', 'Assembly', 'Iteration', 'Specification'] },
-    { key: 'enclosureMaterial', label: 'Enclosure Material', type: 'select', options: ['CRCA sheet', 'GI sheet', 'SS 304', 'Aluminium 6061-T6', 'Engineering polymer'] },
-    { key: 'productDimensions', label: 'Product Dimensions', type: 'text', placeholder: 'e.g. 600 × 420 × 250 mm' },
-    { key: 'designIteration', label: 'Design Iteration', type: 'text', placeholder: 'e.g. Iteration 3' },
-    { key: 'productSpecifications', label: 'Product Specifications', type: 'textarea' },
-  ],
   'Fabrication Design': [
     { key: 'structuralMember', label: 'Structural Member Type', type: 'select', options: ['ISMB', 'ISMC', 'ISA', 'SHS', 'RHS', 'Plate', 'Built-up section'] },
     { key: 'plateThickness', label: 'Plate Thickness', type: 'number', unit: 'mm' },
@@ -181,7 +172,9 @@ export const DOMAIN_TECH_FIELDS = {
 };
 
 export function techFieldsForDomain(domain) {
-  return DOMAIN_TECH_FIELDS[domain] || DOMAIN_TECH_FIELDS['Machine Design'];
+  // A domain without a technical field set (for example Product Design) has no
+  // technical section, rather than borrowing another domain's fields.
+  return DOMAIN_TECH_FIELDS[domain] || [];
 }
 
 /* ------------------------------------------------------------------ statuses */
@@ -332,7 +325,7 @@ export const DESIGNS = [
     activity: [
       { id: 'ACT-1', label: 'Design created', detail: 'Concept arrangement registered', by: 'D. Rao', at: '2026-09-08' },
       { id: 'ACT-2', label: 'Submitted for review', detail: 'Rev B issued to technical review', by: 'D. Rao', at: '2026-10-03' },
-      { id: 'ACT-3', label: 'Approved', detail: 'Rev C approved by the technical reviewer', by: 'N. Joshi', at: '2026-10-24' },
+      { id: 'ACT-3', label: 'Approved', detail: 'Rev C approved by the simulation engineer', by: 'N. Joshi', at: '2026-10-24' },
     ],
   },
   {
@@ -397,16 +390,6 @@ export const DESIGNS = [
     linkedPartIds: ['PRT-2026-011', 'PRT-2026-012', 'PRT-2026-013'],
     linkedAssemblyIds: ['ASM-2026-006'],
     cadRef: 'CAD-036-021',
-    tech: {
-      productType: 'Control panel enclosure',
-      productModel: 'ENC-600/800/1000',
-      componentCategory: 'Architecture',
-      enclosureMaterial: 'CRCA sheet',
-      productDimensions: '600 × 420 × 250 mm (base variant)',
-      designIteration: 'Iteration 3',
-      productSpecifications:
-        'IP54, IK08 impact rating, 1.5 mm CRCA body, 2.0 mm door, cable entry from the bottom, DIN rail mounting.',
-    },
     revisions: [
       revisionEntry('A', '2026-10-09', 'V. Sharma', 'Platform architecture released.'),
       revisionEntry('B', '2026-11-02', 'V. Sharma', 'Seam line revised after customer industrial design review.'),
@@ -437,15 +420,6 @@ export const DESIGNS = [
     linkedPartIds: [],
     linkedAssemblyIds: [],
     cadRef: 'CAD-022-009',
-    tech: {
-      productType: 'Wall-mounted drive enclosure',
-      productModel: 'WMD-75',
-      componentCategory: 'Architecture',
-      enclosureMaterial: 'GI sheet',
-      productDimensions: '400 × 300 × 180 mm',
-      designIteration: 'Iteration 2',
-      productSpecifications: 'IP42, 1.5 mm GI body, louvred side panels, wall bracket rated for 28 kg.',
-    },
     revisions: [revisionEntry('A', '2026-06-22', 'V. Sharma', 'Initial product architecture.')],
     activity: [
       { id: 'ACT-1', label: 'Design created', detail: 'Product architecture registered', by: 'V. Sharma', at: '2026-06-22' },

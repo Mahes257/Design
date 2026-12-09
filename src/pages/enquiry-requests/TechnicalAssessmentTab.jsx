@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRightLeft,
   CheckCircle2,
+  ChevronDown,
   ClipboardCheck,
-  Gauge,
   MessageSquarePlus,
   Search,
   SearchCheck,
@@ -15,7 +15,6 @@ import { Button, EmptyState, Select, Textarea } from '../../components/common';
 import { useEnquiryRequests } from '../../context/EnquiryRequestContext';
 import {
   ASSESSMENT_FEASIBILITY_FIELDS,
-  CLARIFICATION_STATUSES,
   TECHNICAL_DECISIONS,
   TECHNICAL_REVIEWERS,
   assessmentReadiness,
@@ -41,10 +40,6 @@ const ASSESSABLE_STATUSES = [
   'Returned for Clarification',
   'Accepted',
   'Rejected',
-  'Quotation in Progress',
-  'Submitted to Customer',
-  'Quotation Accepted',
-  'Quotation Rejected',
 ];
 
 function AssessmentWorkspace({ record }) {
@@ -62,6 +57,10 @@ function AssessmentWorkspace({ record }) {
   const [decision, setDecision] = useState('');
   const [decisionComments, setDecisionComments] = useState('');
   const [respondedBy, setRespondedBy] = useState('Requester');
+  const [openReview, setOpenReview] = useState(false);
+  const [openClarification, setOpenClarification] = useState(false);
+  const [openFeasibility, setOpenFeasibility] = useState(false);
+  const [openDecision, setOpenDecision] = useState(false);
 
   // Keep the workspace in step with the stored assessment after workflow actions.
   useEffect(() => {
@@ -128,10 +127,21 @@ function AssessmentWorkspace({ record }) {
       )}
 
       <div className="er-assessment-grid">
-        <section className="card er-section">
+        <section className={`card er-section${openReview ? '' : ' is-collapsed'}`}>
           <div className="er-section-head">
             <h3>A · Initial Review</h3>
-            <span className="er-section-note">Request intake and reviewer assignment</span>
+            <div className="er-section-toggle-side">
+              <span className="er-section-note">Request intake and reviewer assignment</span>
+              <button
+                type="button"
+                className="er-collapse-btn"
+                aria-expanded={openReview}
+                aria-label={`${openReview ? 'Collapse' : 'Expand'} initial review`}
+                onClick={() => setOpenReview((value) => !value)}
+              >
+                <ChevronDown aria-hidden="true" />
+              </button>
+            </div>
           </div>
           <dl className="detail-list er-fact-list">
             <dt>Request ID</dt>
@@ -182,13 +192,42 @@ function AssessmentWorkspace({ record }) {
           </div>
         </section>
 
-        <section className="card er-section">
+        <section
+          className={`card er-section er-clarification${
+            assessment.clarificationStatus === 'Open' ? ' is-open' : ''
+          }${openClarification ? '' : ' is-collapsed'}`}
+        >
           <div className="er-section-head">
             <h3>B · Requirement Clarification</h3>
-            <span className="chip">
-              {assessment.clarificationStatus || 'Not Required'}
-            </span>
+            <div className="er-section-toggle-side">
+              <span
+                className={`er-clarify-status${
+                  assessment.clarificationStatus === 'Open'
+                    ? ' is-open'
+                    : assessment.clarificationStatus === 'Responded'
+                      ? ' is-responded'
+                      : ''
+                }`}
+              >
+                {assessment.clarificationStatus || 'Not Required'}
+              </span>
+              <button
+                type="button"
+                className="er-collapse-btn"
+                aria-expanded={openClarification}
+                aria-label={`${openClarification ? 'Collapse' : 'Expand'} requirement clarification`}
+                onClick={() => setOpenClarification((value) => !value)}
+              >
+                <ChevronDown aria-hidden="true" />
+              </button>
+            </div>
           </div>
+
+          <div className="er-subhead">
+            <strong>Clarification Details</strong>
+            <span>Use this block when the request does not contain enough information to assess.</span>
+          </div>
+
           <div className="form-grid">
             <Select
               id="er-clarification-required"
@@ -199,35 +238,78 @@ function AssessmentWorkspace({ record }) {
                 { value: 'No', label: 'No' },
                 { value: 'Yes', label: 'Yes' },
               ]}
+              hint="Select Yes, add the questions, then raise the clarification"
               onChange={(event) => setField('clarificationRequired', event.target.value)}
             />
-            <Select
-              id="er-clarification-status"
-              label="Clarification Status"
-              value={assessment.clarificationStatus || 'Not Required'}
-              disabled={locked}
-              options={CLARIFICATION_STATUSES.map((value) => ({ value, label: value }))}
-              hint="Set by raising a clarification and recording its response"
-              onChange={(event) => setField('clarificationStatus', event.target.value)}
-            />
+            <div className="form-field">
+              <span className="form-label">Clarification Status</span>
+              <span className="form-static">{assessment.clarificationStatus || 'Not Required'}</span>
+            </div>
+            <div className="form-grid-full">
+              <label className="form-label" htmlFor="er-clarification-subject">
+                Clarification Subject
+              </label>
+              <input
+                id="er-clarification-subject"
+                className="form-input"
+                value={assessment.clarificationSubject || ''}
+                disabled={locked}
+                placeholder="Short subject, e.g. Load capacity and mounting interface"
+                onChange={(event) => setField('clarificationSubject', event.target.value)}
+              />
+            </div>
             <div className="form-grid-full">
               <Textarea
                 id="er-clarification-questions"
-                label="Clarification Questions"
+                label="Clarification Questions / Missing Information *"
                 rows={3}
                 value={assessment.clarificationQuestions || ''}
                 disabled={locked}
+                placeholder="List the missing details or questions for the requester."
                 onChange={(event) => setField('clarificationQuestions', event.target.value)}
               />
             </div>
             <div className="form-grid-full">
               <Textarea
-                id="er-clarification-response"
-                label="Clarification Response"
-                rows={3}
-                value={assessment.clarificationResponse || ''}
+                id="er-clarification-reason"
+                label="Reason for Clarification"
+                rows={2}
+                value={assessment.clarificationReason || ''}
                 disabled={locked}
-                onChange={(event) => setField('clarificationResponse', event.target.value)}
+                placeholder="Why the assessment cannot continue with the current information."
+                onChange={(event) => setField('clarificationReason', event.target.value)}
+              />
+            </div>
+            <div className="form-field">
+              <label className="form-label" htmlFor="er-clarification-from">
+                Requested From
+              </label>
+              <input
+                id="er-clarification-from"
+                className="form-input"
+                value={assessment.clarificationRequestedFrom || ''}
+                disabled={locked}
+                placeholder="Person or department"
+                onChange={(event) => setField('clarificationRequestedFrom', event.target.value)}
+              />
+            </div>
+            <div className="form-field">
+              <span className="form-label">Clarification Requested Date</span>
+              <span className="form-static">
+                {assessment.clarificationRaisedAt ? formatDate(assessment.clarificationRaisedAt) : 'Set when raised'}
+              </span>
+            </div>
+            <div className="form-field">
+              <label className="form-label" htmlFor="er-clarification-due">
+                Required Response Date
+              </label>
+              <input
+                id="er-clarification-due"
+                type="date"
+                className="form-input"
+                value={assessment.clarificationRequiredBy || ''}
+                disabled={locked}
+                onChange={(event) => setField('clarificationRequiredBy', event.target.value)}
               />
             </div>
             <div className="form-grid-full">
@@ -239,23 +321,17 @@ function AssessmentWorkspace({ record }) {
               />
             </div>
           </div>
-          <div className="er-inline-actions">
-            <Button
-              variant="secondary"
-              icon={MessageSquarePlus}
-              disabled={locked}
-              onClick={() => {
-                const saved = persist();
-                if (saved?.error) return feedback(saved);
-                const result = raiseClarification(record.id, {
-                  questions: assessment.clarificationQuestions,
-                  reviewer: assessment.reviewer,
-                });
-                feedback(result, 'Clarification raised and sent to the requester.');
-              }}
-            >
-              Raise Clarification
-            </Button>
+
+          <div className="er-subhead er-subhead-response">
+            <strong>Clarification Response</strong>
+            <span>
+              {assessment.clarificationRespondedAt
+                ? `Recorded ${formatDate(assessment.clarificationRespondedAt)}${assessment.clarificationRespondedBy ? ` by ${assessment.clarificationRespondedBy}` : ''}`
+                : 'Recorded after the requester replies.'}
+            </span>
+          </div>
+
+          <div className="form-grid er-response-grid">
             <Select
               id="er-response-by"
               label="Responded By"
@@ -272,9 +348,57 @@ function AssessmentWorkspace({ record }) {
                 .map((value) => ({ value, label: value }))}
               onChange={(event) => setRespondedBy(event.target.value)}
             />
+            <div className="form-field">
+              <span className="form-label">Response Date</span>
+              <span className="form-static">
+                {assessment.clarificationRespondedAt ? formatDate(assessment.clarificationRespondedAt) : 'Not recorded'}
+              </span>
+            </div>
+            <div className="form-grid-full">
+              <Textarea
+                id="er-clarification-response"
+                label="Response Details"
+                rows={3}
+                value={assessment.clarificationResponse || ''}
+                disabled={locked || !['Open', 'Responded'].includes(assessment.clarificationStatus)}
+                placeholder="Record the requester's reply against the questions above."
+                hint="Edits to a recorded response are saved with Save Assessment."
+                onChange={(event) => setField('clarificationResponse', event.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="er-inline-actions">
+            <Button
+              variant="secondary"
+              icon={MessageSquarePlus}
+              disabled={locked}
+              onClick={() => {
+                if (record.status === 'Submitted') {
+                  setMessage({
+                    tone: 'error',
+                    text: 'Start the initial review before raising a clarification.',
+                  });
+                  return;
+                }
+                const saved = persist();
+                if (saved?.error) return feedback(saved);
+                const result = raiseClarification(record.id, {
+                  questions: assessment.clarificationQuestions,
+                  reviewer: assessment.reviewer,
+                  subject: assessment.clarificationSubject,
+                  reason: assessment.clarificationReason,
+                  requestedFrom: assessment.clarificationRequestedFrom,
+                  requiredBy: assessment.clarificationRequiredBy,
+                });
+                feedback(result, 'Clarification raised and sent to the requester.');
+              }}
+            >
+              Raise Clarification
+            </Button>
             <Button
               icon={CheckCircle2}
-              disabled={assessment.clarificationStatus !== 'Open'}
+              disabled={locked || assessment.clarificationStatus !== 'Open'}
               onClick={() =>
                 feedback(
                   respondClarification(record.id, {
@@ -290,10 +414,21 @@ function AssessmentWorkspace({ record }) {
           </div>
         </section>
 
-        <section className="card er-section">
+        <section className={`card er-section er-span-2${openFeasibility ? '' : ' is-collapsed'}`}>
           <div className="er-section-head">
             <h3>C · Feasibility Assessment</h3>
-            <span className="er-section-note">Mandatory before a request can be accepted</span>
+            <div className="er-section-toggle-side">
+              <span className="er-section-note">Mandatory before a request can be accepted</span>
+              <button
+                type="button"
+                className="er-collapse-btn"
+                aria-expanded={openFeasibility}
+                aria-label={`${openFeasibility ? 'Collapse' : 'Expand'} feasibility assessment`}
+                onClick={() => setOpenFeasibility((value) => !value)}
+              >
+                <ChevronDown aria-hidden="true" />
+              </button>
+            </div>
           </div>
           <div className="form-grid">
             {ASSESSMENT_FEASIBILITY_FIELDS.map((definition) => {
@@ -350,13 +485,24 @@ function AssessmentWorkspace({ record }) {
           </div>
         </section>
 
-        <section className="card er-section">
+        <section className={`card er-section er-span-2${openDecision ? '' : ' is-collapsed'}`}>
           <div className="er-section-head">
             <h3>D · Technical Decision</h3>
-            <span className={`er-gate ${readiness.ready ? 'is-ready' : 'is-blocked'}`}>
-              {readiness.ready ? <CheckCircle2 aria-hidden="true" /> : <ShieldAlert aria-hidden="true" />}
-              {readiness.ready ? 'Assessment complete' : `${readiness.blockers.length} requirement(s) outstanding`}
-            </span>
+            <div className="er-section-toggle-side">
+              <span className={`er-gate ${readiness.ready ? 'is-ready' : 'is-blocked'}`}>
+                {readiness.ready ? <CheckCircle2 aria-hidden="true" /> : <ShieldAlert aria-hidden="true" />}
+                {readiness.ready ? 'Assessment complete' : `${readiness.blockers.length} requirement(s) outstanding`}
+              </span>
+              <button
+                type="button"
+                className="er-collapse-btn"
+                aria-expanded={openDecision}
+                aria-label={`${openDecision ? 'Collapse' : 'Expand'} technical decision`}
+                onClick={() => setOpenDecision((value) => !value)}
+              >
+                <ChevronDown aria-hidden="true" />
+              </button>
+            </div>
           </div>
 
           <ul className="er-checklist">
@@ -433,7 +579,7 @@ function AssessmentWorkspace({ record }) {
                     decision: 'Accepted',
                     comments: decisionComments,
                   }),
-                  'Request accepted. It is now eligible for the downstream workflow.',
+                  'Request accepted. The approved assessment is now eligible for project conversion.',
                 )
               }
             >
@@ -516,15 +662,6 @@ function AssessmentWorkspace({ record }) {
           <Button icon={ArrowRightLeft} disabled={!eligibility.eligible} onClick={() => openConvert(record)}>
             Convert to Project
           </Button>
-          {record.source === 'Customer' && (
-            <Button
-              variant="ghost"
-              icon={Gauge}
-              onClick={() => navigate(`/customer-sales/commercial/${record.id}`)}
-            >
-              Quotation &amp; Commercial
-            </Button>
-          )}
         </div>
       </section>
 

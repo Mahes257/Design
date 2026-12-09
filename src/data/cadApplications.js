@@ -70,11 +70,19 @@ const APPLICATIONS = {
   creo: { name: 'Creo Parametric', publisher: 'PTC', discipline: '3D CAD', kind: 'cad3d' },
   nx: { name: 'Siemens NX', publisher: 'Siemens', discipline: '3D CAD', kind: 'cad3d' },
   fusion: {
-    name: 'Autodesk Fusion',
+    name: 'Autodesk Fusion 360',
+    shortName: 'Fusion 360',
     publisher: 'Autodesk',
-    discipline: '3D CAD + 2D drawing',
+    discipline: 'CAD / 3D Mechanical Design',
     kind: 'cad3d',
     protocol: 'fusion360',
+    executable: 'Fusion360.exe',
+    launch: {
+      method: 'protocol',
+      protocolBase: 'fusion360://host/?command=open&file=',
+      documentation:
+        'https://help.autodesk.com/cloudhelp/ENU/Fusion-360-API/files/OpeningFilesFromWebPage_UM.htm',
+    },
   },
   freecad: { name: 'FreeCAD', publisher: 'Open source', discipline: '3D CAD + 2D drawing', kind: 'cad3d' },
   rhino: { name: 'Rhino', publisher: 'Robert McNeel & Associates', discipline: '3D CAD', kind: 'cad3d' },
@@ -235,6 +243,10 @@ const FORMATS = {
     ['rhino', 'import'],
     ['edrawings', 'view'],
   ],
+  /* ACIS exchange (Fusion supports ACIS up to version 7) */
+  sat: [['fusion', 'import']],
+  sab: [['fusion', 'import']],
+
   stl: [
     ['solidworks', 'import'],
     ['inventor', 'import'],
@@ -304,6 +316,85 @@ const ROLE_LABELS = {
   view: 'Preview only',
 };
 
+/**
+ * Launch and detection details for the applications the ERP officially
+ * supports. Every entry is detected on the user's own computer by the local
+ * CAD bridge; nothing here reports a shared installation state.
+ */
+const SUPPORTED_APPLICATION_DETAILS = {
+  solidworks: { executable: 'SLDWORKS.exe' },
+  edrawings: { executable: 'eDrawings.exe' },
+  inventor: { executable: 'Inventor.exe' },
+  solidedge: { executable: 'Edge.exe' },
+  catia: { executable: 'CNEXT.exe' },
+  fusion: {
+    executable: 'Fusion360.exe',
+    launch: {
+      method: 'protocol',
+      protocolBase: 'fusion360://host/?command=open&file=',
+      documentation:
+        'https://help.autodesk.com/cloudhelp/ENU/Fusion-360-API/files/OpeningFilesFromWebPage_UM.htm',
+    },
+  },
+  freecad: { executable: 'FreeCAD.exe' },
+  rhino: { executable: 'Rhino.exe' },
+  creo: {
+    executable: '',
+    launchEnabled: false,
+    note: 'Launch is not enabled: the executable name varies by Creo release and is not guessed.',
+  },
+  nx: {
+    executable: '',
+    launchEnabled: false,
+    note: 'Launch is not enabled: the executable name varies by NX release and is not guessed.',
+  },
+};
+
+for (const [id, details] of Object.entries(SUPPORTED_APPLICATION_DETAILS)) {
+  if (!APPLICATIONS[id]) continue;
+  Object.assign(APPLICATIONS[id], {
+    detection: { method: 'local-bridge', bridgeId: id },
+    versionsSupported: 'Any installed release',
+    launchEnabled: true,
+    ...details,
+  });
+}
+
+/**
+ * Central registry rows: identity, detection, launch mechanism and the exact
+ * formats each application can open. `canImport` is false for preview-only
+ * applications, so the UI never offers an import claim that is not true.
+ */
+export function cadApplicationRegistry() {
+  return APPROVED_CAD_APPLICATION_IDS.map((id) => {
+    const application = APPLICATIONS[id];
+    const extensions = [];
+    for (const [extension, rows] of Object.entries(FORMATS)) {
+      const match = rows.find(([applicationId]) => applicationId === id);
+      if (match) extensions.push({ extension, role: match[1], roleLabel: ROLE_LABELS[match[1]] });
+    }
+    const protocol = application.protocol ? PROTOCOLS[application.protocol] : null;
+    return {
+      id,
+      name: application.name,
+      shortName: application.shortName || application.name,
+      publisher: application.publisher,
+      category: application.discipline,
+      detection: application.detection || { method: 'local-bridge', bridgeId: id },
+      versionsSupported: application.versionsSupported || 'Any installed release',
+      executable: application.executable || '',
+      launchEnabled: application.launchEnabled !== false,
+      launch: application.launch || { method: 'local-bridge' },
+      protocol,
+      extensions,
+      canOpen: extensions.length > 0,
+      canImport: extensions.some((row) => row.role !== 'view'),
+      canPreview: extensions.some((row) => row.role === 'view'),
+      note: application.note || '',
+    };
+  });
+}
+
 const ROLE_ORDER = { native: 0, import: 1, view: 2 };
 
 /** Formats that CAD or drawing software opens, keyed by lowercase extension. */
@@ -335,9 +426,11 @@ export function compatibleCadApplications(fileName = '') {
       return {
         id,
         name: application.name,
+        shortName: application.shortName || application.name,
         publisher: application.publisher,
         discipline: application.discipline,
         kind: application.kind,
+        launchEnabled: application.launchEnabled !== false,
         role,
         roleLabel: ROLE_LABELS[role] || role,
         protocol,

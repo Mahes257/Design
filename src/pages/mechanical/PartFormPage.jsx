@@ -22,6 +22,9 @@ import {
   Select,
   Textarea,
 } from '../../components/common';
+import CollapsibleFormSection, { useRevealInvalidField } from '../../components/common/CollapsibleFormSection';
+import DraftStatusBar from '../../components/drafts/DraftStatusBar';
+import useAutoSaveDraft from '../../hooks/useAutoSaveDraft';
 import { useMechanical } from '../../context/MechanicalContext';
 import { useProjects } from '../../context/ProjectsContext';
 import { ENGINEERS, TODAY, formatDate } from '../../data/projectData';
@@ -113,9 +116,27 @@ export default function PartFormPage() {
       : initialForm(projects[0]?.id),
   );
   const [documents, setDocuments] = useState(() => editing?.documents || []);
-  const [openSections, setOpenSections] = useState({ info: true, material: true, ownership: true, notes: true });
+  const [openSections, setOpenSections] = useState({ info: false, material: false, ownership: false, notes: false });
   const [errors, setErrors] = useState({});
+  useRevealInvalidField(errors);
   const [banner, setBanner] = useState(null);
+  const draft = useAutoSaveDraft({
+    moduleKey: 'mechanical-design',
+    formKey: 'part-create',
+    route: '/mechanical-design/parts-assemblies/parts/new',
+    title: 'Part draft',
+    data: { form, formId },
+    enabled: !editing,
+    onRestore: (saved) => {
+      if (saved.form) setForm((previous) => ({ ...previous, ...saved.form }));
+      if (saved.formId) setFormId(saved.formId);
+    },
+    onReset: () => {
+      setForm(initialForm(projects[0]?.id));
+      setErrors({});
+      setBanner(null);
+    },
+  });
 
   if (partId && !editing) {
     return <Navigate to="/mechanical-design/parts-assemblies" replace />;
@@ -218,6 +239,7 @@ export default function PartFormPage() {
       return;
     }
     const id = persist('Draft');
+    if (!editing) draft.clearDraft();
     if (!editing) {
       navigate(`/mechanical-design/parts-assemblies/parts/${id}/edit`, { replace: true });
       setBanner({ tone: 'success', message: `Draft ${id} saved. Complete the part, then save it to the register.` });
@@ -231,13 +253,14 @@ export default function PartFormPage() {
     const next = validate(true);
     setErrors(next);
     if (Object.keys(next).length > 0) {
-      setOpenSections({ info: true, material: true, ownership: true, notes: true });
+      setOpenSections({ info: false, material: false, ownership: false, notes: false });
       setBanner({ tone: 'error', message: 'Complete the required part fields before saving.' });
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
     const status = form.status === 'Draft' ? 'In Design' : form.status;
     persist(status);
+    if (!editing) draft.clearDraft();
     navigate(
       continueAfter
         ? '/mechanical-design/parts-assemblies?view=structure'
@@ -245,30 +268,19 @@ export default function PartFormPage() {
     );
   };
 
-  const sectionCard = (key, icon, title, subtitle, body) => {
-    const Icon = icon;
-    const open = openSections[key];
-    return (
-      <section className={`form-section-card${open ? ' is-open' : ''}`} key={key}>
-        <button
-          type="button"
-          className="form-section-head"
-          aria-expanded={open}
-          onClick={() => toggleSection(key)}
-        >
-          <span className="form-section-icon" aria-hidden="true">
-            <Icon />
-          </span>
-          <span className="form-section-text">
-            <strong>{title}</strong>
-            <span>{subtitle}</span>
-          </span>
-          <ChevronDown className="form-section-chevron" aria-hidden="true" />
-        </button>
-        {open && <div className="form-section-body">{body}</div>}
-      </section>
-    );
-  };
+  const sectionCard = (key, icon, title, subtitle, body) => (
+    <CollapsibleFormSection
+      key={key}
+      id={key}
+      icon={icon}
+      title={title}
+      description={subtitle}
+      open={Boolean(openSections[key])}
+      onToggle={() => toggleSection(key)}
+    >
+      {body}
+    </CollapsibleFormSection>
+  );
 
   return (
     <PageLayout
@@ -320,6 +332,8 @@ export default function PartFormPage() {
 
         <div className="mech-form-layout">
           <div className="mech-form-main">
+            <DraftStatusBar draft={draft} label="Part" />
+
             {sectionCard(
               'info',
               ClipboardList,

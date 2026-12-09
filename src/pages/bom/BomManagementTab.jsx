@@ -248,7 +248,6 @@ export default function BomManagementTab() {
               <>
                 <SearchInput id="bom-search" value={bomTable.search} onChange={bomTable.setSearch} placeholder="Search BOM, project, assembly..." ariaLabel="Search engineering BOMs" />
                 <Button variant="secondary" size="sm" icon={Download} onClick={exportCurrent}>Export</Button>
-                <Button icon={Plus} size="sm" onClick={() => navigate('/bom-cost/bom/new')}>New BOM</Button>
               </>
             }
             count={bomTable.pageInfo}
@@ -323,10 +322,6 @@ export default function BomManagementTab() {
               pageSizeOptions={[5, 10, 25]}
             />
           </section>
-          <p className="mech-footnote">
-            BOM quantities and costs are engineering estimates. Purchase prices, vendor quotations and production
-            consumption are owned by Purchase and Production.
-          </p>
         </>
       )}
 
@@ -438,10 +433,6 @@ export default function BomManagementTab() {
             />
             <Pagination page={purchasedTable.page} totalPages={Math.max(1, Math.ceil(purchasedTable.sorted.length / purchasedTable.pageSize))} pageSize={purchasedTable.pageSize} pageInfo={purchasedTable.pageInfo} onPageChange={purchasedTable.setPage} onPageSizeChange={(size) => { purchasedTable.setPageSize(size); purchasedTable.setPage(1); }} pageSizeOptions={[5, 10, 25]} />
           </section>
-          <p className="mech-footnote">
-            These are engineering purchase requirements only. Vendor selection, RFQ and purchase orders stay in the
-            existing Purchase module.
-          </p>
         </>
       )}
 
@@ -505,10 +496,6 @@ export default function BomManagementTab() {
             />
             <Pagination page={quantityTable.page} totalPages={Math.max(1, Math.ceil(quantityTable.sorted.length / quantityTable.pageSize))} pageSize={quantityTable.pageSize} pageInfo={quantityTable.pageInfo} onPageChange={quantityTable.setPage} onPageSizeChange={(size) => { quantityTable.setPageSize(size); quantityTable.setPage(1); }} pageSizeOptions={[5, 10, 25]} />
           </section>
-          <p className="mech-footnote">
-            Quantities are illustrative frontend records. Allowance and wastage values are mock estimates, not
-            certified engineering calculations.
-          </p>
         </>
       )}
 

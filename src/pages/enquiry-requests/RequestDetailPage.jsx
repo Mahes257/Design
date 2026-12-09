@@ -4,7 +4,6 @@ import {
   ArrowRightLeft,
   Calculator,
   ClipboardList,
-  ClipboardPen,
   DraftingCompass,
   FileText,
   FolderKanban,
@@ -36,7 +35,6 @@ import {
   conversionEligibility,
   formatDate,
   formatStamp,
-  quotationEligibility,
   requesterLabel,
 } from '../../data/enquiryRequestData';
 import { formatBytes } from '../../data/customerEnquiryData';
@@ -121,9 +119,7 @@ export default function RequestDetailPage() {
   };
 
   const eligibility = conversionEligibility(record);
-  const quotation = quotationEligibility(record);
   const readiness = assessmentReadiness(record);
-  const commercial = record.commercial;
   const sourceFields = SOURCE_FIELDS[record.source] || [];
   const assessment = record.assessment || {};
 
@@ -131,14 +127,6 @@ export default function RequestDetailPage() {
     ...(record.documents || []).map((document) => ({
       ...document,
       origin: 'Request attachment',
-    })),
-    ...(commercial?.technical?.documents || []).map((document) => ({
-      ...document,
-      origin: 'Quotation document',
-    })),
-    ...(commercial?.acceptance?.documents || []).map((document) => ({
-      ...document,
-      origin: 'Customer acceptance',
     })),
   ].filter((document, index, list) => {
     const key = document.id || document.name;
@@ -161,14 +149,6 @@ export default function RequestDetailPage() {
       detail: entry.comments,
       by: entry.by,
       ref: entry.decision,
-    })),
-    ...(commercial?.stageHistory || []).map((entry) => ({
-      id: `commercial-${entry.id}`,
-      at: entry.at,
-      label: `Quotation stage · ${entry.stage}`,
-      detail: entry.note,
-      by: entry.by,
-      ref: entry.stage,
     })),
     ...(record.conversion?.at &&
     !(record.history || []).some((entry) =>
@@ -275,15 +255,6 @@ export default function RequestDetailPage() {
               >
                 Technical Assessment
               </Button>
-              {record.source === 'Customer' && (
-                <Button
-                  variant="secondary"
-                  icon={ClipboardPen}
-                  onClick={() => navigate(`/customer-sales/commercial/${record.id}`)}
-                >
-                  Quotation &amp; Commercial
-                </Button>
-              )}
               {record.linkedProjectId ? (
                 <Button
                   variant="secondary"
@@ -427,33 +398,6 @@ export default function RequestDetailPage() {
                   </dl>
                 </section>
               </div>
-
-              {record.source === 'Customer' && commercial && (
-                <div className="mech-detail-sections">
-                  <section>
-                    <h3>Quotation &amp; Commercial</h3>
-                    <dl className="detail-list detail-compact">
-                      <div>
-                        <dt>Quotation Stage</dt>
-                        <dd>{commercial.stage || 'Not started'}</dd>
-                      </div>
-                      <div>
-                        <dt>Quotation Number</dt>
-                        <dd>{commercial.technical?.quotationNumber || 'Not issued'}</dd>
-                      </div>
-                      <div>
-                        <dt>Price</dt>
-                        <dd>{commercial.commercialReview?.price || 'Not recorded'}</dd>
-                      </div>
-                      <div>
-                        <dt>Customer Decision</dt>
-                        <dd>{commercial.acceptance?.decision || 'Pending'}</dd>
-                      </div>
-                    </dl>
-                    {!quotation.eligible && <p className="mech-detail-note">{quotation.reason}</p>}
-                  </section>
-                </div>
-              )}
             </>
           )}
 
@@ -523,7 +467,7 @@ export default function RequestDetailPage() {
               <Card
                 icon={FileText}
                 title="Request Documents"
-                subtitle="Document metadata recorded against this request and its quotation"
+                subtitle="Document metadata recorded against this request and its technical assessment"
               >
                 <DataTable
                   columns={documentColumns}
@@ -533,7 +477,7 @@ export default function RequestDetailPage() {
                     <EmptyState
                       icon={FileText}
                       title="No documents recorded"
-                      message="No document metadata is attached to this request. Files added during request creation or quotation preparation appear here."
+                      message="No document metadata is attached to this request. Files added during request creation or technical assessment appear here."
                     />
                   }
                 />
@@ -577,7 +521,7 @@ export default function RequestDetailPage() {
             <Card
               icon={ScrollText}
               title="Activity History"
-              subtitle="Request, assessment, quotation and conversion events"
+              subtitle="Request, assessment and project conversion events"
             >
               {activity.length ? (
                 <ActivityTimeline entries={activity} />

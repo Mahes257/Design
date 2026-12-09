@@ -107,6 +107,8 @@ export function projectAttachmentsFromRequest(request) {
 export function projectDraftFromRequest(request, projectId) {
   const fields = request.sourceFields || {};
   const assessment = request.assessment || {};
+  /* Stable reference for the approved technical assessment of this request. */
+  const assessmentReference = `${request.id}-TA`;
   const now = new Date();
   const stamp = `${TODAY}T${String(now.getHours()).padStart(2, '0')}:${String(
     now.getMinutes(),
@@ -148,9 +150,18 @@ export function projectDraftFromRequest(request, projectId) {
     cprReviewDate: '',
     cprNotes: '',
     sourceEnquiryId: request.legacyEnquiryId || (request.source === 'Customer' ? request.id : ''),
-    sourceQuotationId: request.commercial?.technical?.quotationNumber || '',
-    sourceQuotationInternalId: '',
-    sourceQuotationRevision: request.commercial?.technical?.revision || '',
+    sourceAssessmentId: assessmentReference,
+    sourceAssessmentReviewer: assessment.reviewer || '',
+    sourceAssessmentDate: assessment.decisionDate || assessment.reviewDate || '',
+    sourceAssessmentDecision: assessment.decision || '',
+    sourceAssessmentComments: assessment.decisionComments || '',
+    sourceAssessmentDocuments: Array.isArray(assessment.clarificationDocuments)
+      ? assessment.clarificationDocuments.map((doc) => ({
+          category: ATTACHMENT_GROUPS[doc.category] || 'supporting',
+          name: doc.name,
+          size: doc.size || 0,
+        }))
+      : [],
     sourceRequestId: request.id,
     sourceRequestSource: request.source,
     sourceRequestCategory: request.category || '',
@@ -170,8 +181,8 @@ export function projectDraftFromRequest(request, projectId) {
         id: `${projectId}-H1`,
         at: stamp,
         by: 'Design Admin',
-        action: 'Project draft created from request',
-        detail: `${request.id} (${request.source}) converted into project draft ${projectId}. Status Draft.`,
+        action: 'Project draft created from approved technical assessment',
+        detail: `${request.id} (${request.source}) with approved assessment ${assessmentReference} converted into project draft ${projectId}. Status Draft.`,
       },
     ],
   };
@@ -216,9 +227,9 @@ export function currentStageLabel(project) {
 export const PROJECT_STAGES = [
   {
     key: 'planning',
-    label: 'Design Planning',
-    module: 'Design Planning',
-    description: 'Plan deliverables, reviewers, tasks and the engineering schedule.',
+    label: 'Design Planning & Milestones',
+    module: 'Project Management',
+    description: 'Complete the project design milestones in their configured order.',
   },
   {
     key: 'conceptual',
@@ -345,7 +356,7 @@ export function projectStageRecordPath(stageKey, record) {
   const id = encodeURIComponent(record.id);
   switch (stageKey) {
     case 'planning':
-      return `/design-planning/design-plans/${id}`;
+      return '/projects';
     case 'conceptual':
       return `/conceptual-design/concept-details?concept=${id}`;
     case 'mechanical':
@@ -374,7 +385,7 @@ export function projectStageRecordPath(stageKey, record) {
 export function projectStageModulePath(stageKey) {
   switch (stageKey) {
     case 'planning':
-      return '/design-planning';
+      return '/projects';
     case 'conceptual':
       return '/conceptual-design/concept-details';
     case 'mechanical':
@@ -404,7 +415,16 @@ export function buildProjectStages(project, records = {}) {
   if (!project) return [];
   const list = (rows) => (Array.isArray(rows) ? rows : []);
   const sources = {
-    planning: list(records.plans),
+    planning: list(records.milestones).map((row) => ({
+      id: row.id,
+      title: row.name,
+      status:
+        row.status === 'Completed'
+          ? 'Completed'
+          : row.status === 'Planned'
+            ? 'Planned'
+            : 'In Progress',
+    })),
     conceptual: list(records.concepts),
     mechanical: list(records.designs),
     validation: list(records.analyses).filter((row) =>

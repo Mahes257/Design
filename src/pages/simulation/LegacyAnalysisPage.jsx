@@ -1,4 +1,4 @@
-import { Activity, ArrowLeft } from 'lucide-react';
+import { Activity, ArrowLeft, Plus } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { Breadcrumb, Button, PageHeader, PageLayout } from '../../components/common';
 import { DASHBOARD } from '../../config/navigation';
@@ -41,6 +41,13 @@ export default function LegacyAnalysisPage({ mode = 'register' }) {
           subtitle="Engineering analysis records created before Module 06 moved to the simulation workspace remain available here."
           actions={
             <>
+              {/* The register tabs no longer carry a create button, so this
+                  archive page keeps its one creation entry in the header. */}
+              {!isReview && !isReports && (
+                <Button icon={Plus} onClick={() => navigate('/analysis/new')}>
+                  New Analysis
+                </Button>
+              )}
               <Button
                 variant="secondary"
                 icon={ArrowLeft}

@@ -10,7 +10,6 @@ import {
   Filter,
   History,
   Pencil,
-  Plus,
   RefreshCw,
   Send,
   ShieldCheck,
@@ -346,14 +345,6 @@ export default function DesignCalculationsTab() {
                 </DropdownItem>
               )}
             </Dropdown>
-            <Button
-              variant="secondary"
-              icon={Plus}
-              size="sm"
-              onClick={() => navigate('/mechanical-design/design-calculations/new')}
-            >
-              New Calculation
-            </Button>
           </>
         }
         count={pageInfo}
@@ -556,11 +547,6 @@ export default function DesignCalculationsTab() {
           }}
         />
       </section>
-
-      <p className="mech-footnote">
-        The register records inputs, method references, assumptions and results for review. It does
-        not run simulations and does not replace dedicated engineering calculation software.
-      </p>
 
       <Modal
         open={Boolean(decisionTarget)}

@@ -28,6 +28,9 @@ import {
   Select,
   Textarea,
 } from '../../components/common';
+import DraftStatusBar from '../../components/drafts/DraftStatusBar';
+import useAutoSaveDraft from '../../hooks/useAutoSaveDraft';
+import CollapsibleFormSection, { useRevealInvalidField } from '../../components/common/CollapsibleFormSection';
 import { useManufacturing } from '../../context/ManufacturingContext';
 import { useMechanical } from '../../context/MechanicalContext';
 import { useAnalysis } from '../../context/AnalysisContext';
@@ -143,21 +146,11 @@ function blankForm(kind, nextId) {
   };
 }
 
-function Section({ icon: Icon, title, subtitle, badge, children }) {
+function Section({ icon, title, subtitle, badge, children }) {
   return (
-    <section className="form-section-card is-open">
-      <div className="form-section-head">
-        <span className="form-section-icon" aria-hidden="true">
-          <Icon />
-        </span>
-        <span className="form-section-text">
-          <strong>{title}</strong>
-          <span>{subtitle}</span>
-        </span>
-        {badge != null && <span className="mech-aside-count">{badge}</span>}
-      </div>
-      <div className="form-section-body">{children}</div>
-    </section>
+    <CollapsibleFormSection icon={icon} title={title} description={subtitle} badge={badge}>
+      {children}
+    </CollapsibleFormSection>
   );
 }
 
@@ -441,6 +434,23 @@ export default function ManufacturingFormPage() {
     };
   });
   const [errors, setErrors] = useState({});
+  useRevealInvalidField(errors);
+  const draft = useAutoSaveDraft({
+    moduleKey: 'manufacturing-design',
+    formKey: `${kind}-create`,
+    route: `/manufacturing-design/${kind}/new`,
+    title: 'Manufacturing draft',
+    data: { form },
+    enabled: !editing,
+    onRestore: (saved) => {
+      if (saved.form) setForm((previous) => ({ ...previous, ...saved.form }));
+    },
+    onReset: () => {
+      setForm(blankForm(kind, formId));
+      setErrors({});
+      setDirty(false);
+    },
+  });
   const [dirty, setDirty] = useState(false);
   const [cancelPrompt, setCancelPrompt] = useState(false);
 
@@ -671,7 +681,10 @@ export default function ManufacturingFormPage() {
     };
 
     if (editing) updateRecord(kind, editing.id, record);
-    else addRecord(kind, { ...record, createdBy: form.engineer, createdAt: TODAY });
+    else {
+      addRecord(kind, { ...record, createdBy: form.engineer, createdAt: TODAY });
+      draft.clearDraft();
+    }
 
     setDirty(false);
     showToast(`${formId} saved${status === 'Draft' ? ' as draft' : ''}.`);
@@ -730,6 +743,8 @@ export default function ManufacturingFormPage() {
       >
         <div className="mech-form-layout">
           <div className="mech-form-main">
+<DraftStatusBar draft={draft} label="Manufacturing" />
+
             <Section
               icon={FileText}
               title={`1. ${meta.title} Information`}
@@ -1080,7 +1095,7 @@ export default function ManufacturingFormPage() {
                 </div>
                 <Select
                   id="mfg-reviewer"
-                  label="Technical Reviewer"
+                  label="Simulation Engineer"
                   options={REVIEWERS.map((reviewer) => ({ value: reviewer, label: reviewer }))}
                   value={form.reviewer}
                   onChange={(event) => setField('reviewer', event.target.value)}

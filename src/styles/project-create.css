@@ -1385,3 +1385,221 @@
   }
 
 }
+
+/* -------------------------------------------- unified project milestones */
+.np-concept-toggle {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 12px 14px;
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: 10px;
+  background: var(--surface-soft, #f8fafc);
+  cursor: pointer;
+  margin-bottom: 12px;
+}
+
+.np-concept-toggle.is-on {
+  border-color: var(--accent, #0f766e);
+  background: color-mix(in srgb, var(--accent, #0f766e) 8%, transparent);
+}
+
+.np-concept-toggle input {
+  margin-top: 3px;
+}
+
+.np-concept-toggle span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.np-concept-toggle small {
+  color: var(--text-muted, #64748b);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.np-field-error {
+  color: var(--danger, #dc2626);
+  font-weight: 600;
+}
+
+.np-milestone-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: 10px;
+}
+
+.np-milestone-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.np-milestone-table th,
+.np-milestone-table td {
+  text-align: left;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--border, #e2e8f0);
+  vertical-align: top;
+}
+
+.np-milestone-table th {
+  background: var(--surface-soft, #f8fafc);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted, #64748b);
+}
+
+.np-milestone-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.np-milestone-table td strong {
+  display: block;
+}
+
+.np-milestone-table td small {
+  display: block;
+  color: var(--text-muted, #64748b);
+  font-size: 12px;
+  margin-top: 2px;
+}
+
+.np-milestone-actions {
+  white-space: nowrap;
+}
+
+.np-milestone-actions .icon-btn {
+  display: inline-flex;
+  margin-left: 4px;
+}
+
+.np-milestone-add {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
+/* Selectable Conceptual Design chip, shown outside the milestone dialog. */
+.np-milestone-chip {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  border: 1px dashed var(--border, #cbd5e1);
+  border-radius: 10px;
+  background: var(--surface, #fff);
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+
+.np-milestone-chip:hover {
+  border-color: var(--accent, #0f766e);
+}
+
+.np-milestone-chip.is-selected {
+  border-style: solid;
+  border-color: var(--accent, #0f766e);
+  background: color-mix(in srgb, var(--accent, #0f766e) 9%, transparent);
+}
+
+.np-milestone-chip-check {
+  display: grid;
+  place-items: center;
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--border, #cbd5e1);
+  border-radius: 6px;
+  background: var(--surface, #fff);
+  color: transparent;
+}
+
+.np-milestone-chip.is-selected .np-milestone-chip-check {
+  border-color: var(--accent, #0f766e);
+  background: var(--accent, #0f766e);
+  color: #fff;
+}
+
+.np-milestone-chip-check svg {
+  width: 15px;
+  height: 15px;
+}
+
+.np-milestone-chip-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.np-milestone-chip-text small {
+  color: var(--text-muted, #64748b);
+  font-size: 12px;
+}
+
+/* Searchable milestone combobox. */
+.np-combobox {
+  position: relative;
+}
+
+.np-combobox-list {
+  position: absolute;
+  z-index: 60;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: 240px;
+  overflow: auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--surface, #fff);
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: 10px;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
+}
+
+.np-combobox-option {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.np-combobox-option:hover,
+.np-combobox-option:focus-visible {
+  background: var(--surface-soft, #f1f5f9);
+}
+
+.np-combobox-option small {
+  color: var(--text-muted, #64748b);
+  font-size: 11px;
+}
+
+.np-combobox-option.is-create span {
+  color: var(--accent, #0f766e);
+  font-weight: 600;
+}
+
+.np-combobox-empty {
+  padding: 10px;
+  color: var(--text-muted, #64748b);
+  font-size: 12px;
+}

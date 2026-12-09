@@ -125,7 +125,6 @@ function TransferList({ rows, scope, onView, onCancel }) {
             >
               Export
             </Button>
-            <Link className="erp-btn-primary" to="/transfers/new"><Plus aria-hidden="true" /> New Transfer</Link>
           </>
         }
         count={table.pageInfo}

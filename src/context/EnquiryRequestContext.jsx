@@ -3,11 +3,8 @@ import {
   DELETABLE_STATUSES,
   LOCKED_STATUSES,
   decideRequestStatus,
-  hydrateCommercial,
   hydrateRequest,
-  mergeCommercial,
   nextRequestId,
-  quotationStageError,
   seedRequests,
   validateRequestForm,
 } from '../data/enquiryRequestData';
@@ -147,7 +144,6 @@ export function EnquiryRequestProvider({ children }) {
             id: row.id,
             status: row.status,
             assessment: row.assessment,
-            commercial: row.commercial,
             createdAt: row.createdAt,
             documents: form.documents ?? row.documents,
             requester: form.sourceFields?.customerName || row.requester || '',
@@ -161,6 +157,33 @@ export function EnquiryRequestProvider({ children }) {
         ),
       );
       return {};
+    };
+
+    /**
+     * Keeps request department references readable after a rename. Records
+     * keep their ids; only the stored display name changes.
+     */
+    const renameDepartmentReferences = (from, to) => {
+      const before = String(from || '').trim().toLowerCase();
+      const after = String(to || '').trim();
+      if (!before || !after || before === after.toLowerCase()) return;
+      setRequests((previous) =>
+        previous.map((row) => {
+          if (row.source !== 'Inter-Department') return row;
+          const fields = row.sourceFields || {};
+          const nextFields = { ...fields };
+          let changed = false;
+          if (String(fields.requestingDepartment || '').trim().toLowerCase() === before) {
+            nextFields.requestingDepartment = after;
+            changed = true;
+          }
+          if (String(fields.requiredByDepartment || '').trim().toLowerCase() === before) {
+            nextFields.requiredByDepartment = after;
+            changed = true;
+          }
+          return changed ? { ...row, sourceFields: nextFields } : row;
+        }),
+      );
     };
 
     const deleteRequest = (id, { by = 'Design Admin' } = {}) => {
@@ -233,7 +256,10 @@ export function EnquiryRequestProvider({ children }) {
       return {};
     };
 
-    const raiseClarification = (id, { questions, reviewer, by = 'N. Joshi' } = {}) => {
+    const raiseClarification = (
+      id,
+      { questions, reviewer, subject = '', reason = '', requestedFrom = '', requiredBy = '', by = 'N. Joshi' } = {},
+    ) => {
       const record = getRequest(id);
       if (!record) return { error: 'Request not found.' };
       if (!['Under Initial Review', 'Under Feasibility Assessment', 'Returned for Clarification'].includes(record.status)) {
@@ -251,6 +277,10 @@ export function EnquiryRequestProvider({ children }) {
               reviewer: reviewer || row.assessment.reviewer,
               reviewDate: row.assessment.reviewDate || today(),
               clarificationRequired: 'Yes',
+              clarificationSubject: String(subject || '').trim(),
+              clarificationReason: String(reason || '').trim(),
+              clarificationRequestedFrom: String(requestedFrom || '').trim(),
+              clarificationRequiredBy: String(requiredBy || '').trim(),
               clarificationQuestions: String(questions).trim(),
               clarificationStatus: 'Open',
               clarificationRaisedAt: today(),
@@ -285,6 +315,7 @@ export function EnquiryRequestProvider({ children }) {
               clarificationResponse: String(response).trim(),
               clarificationStatus: 'Responded',
               clarificationRespondedAt: today(),
+              clarificationRespondedBy: String(respondedBy || '').trim(),
             },
           },
           {
@@ -408,127 +439,6 @@ export function EnquiryRequestProvider({ children }) {
       return {};
     };
 
-    const saveCommercial = (id, patch, { by = 'Sales', create = false } = {}) => {
-      const record = getRequest(id);
-      if (!record) return { error: 'Request not found.' };
-      if (record.source !== 'Customer') {
-        return { error: 'Quotation and commercial review applies to customer requests only.' };
-      }
-      if (!['Accepted', 'Quotation in Progress', 'Submitted to Customer', 'Quotation Accepted', 'Quotation Rejected'].includes(record.status)) {
-        return { error: 'The customer request must be technically accepted before quotation work.' };
-      }
-
-      patchRequest(id, (row) => {
-        return withHistory(
-          {
-            ...row,
-            commercial: mergeCommercial(row.commercial, patch),
-            status: create && row.status === 'Accepted' ? 'Quotation in Progress' : row.status,
-          },
-          {
-            action: create ? 'Quotation created' : 'Quotation information updated',
-            by,
-            detail: 'Cost estimation, technical quotation or commercial terms updated.',
-            status: create && row.status === 'Accepted' ? 'Quotation in Progress' : row.status,
-          },
-        );
-      });
-      return {};
-    };
-
-    const moveQuotationStage = (id, stage, payload = {}) => {
-      const record = getRequest(id);
-      if (!record) return { error: 'Request not found.' };
-      if (!record.commercial && !payload.commercial) {
-        return { error: 'Create the quotation before advancing it.' };
-      }
-      const commercial = mergeCommercial(record.commercial, payload.commercial);
-
-      const stageError = quotationStageError(commercial, stage);
-      if (stageError) return { error: stageError };
-
-      const by = payload.by || 'Sales';
-      const nextStatus = {
-        'Technical Review': 'Quotation in Progress',
-        'Commercial Review': 'Quotation in Progress',
-        'Submitted to Customer': 'Submitted to Customer',
-        Accepted: 'Quotation Accepted',
-        Rejected: 'Quotation Rejected',
-      }[stage];
-      if (!nextStatus) return { error: 'Select a valid quotation stage.' };
-
-      if (stage === 'Accepted' && !String(payload.acceptanceDate || '').trim()) {
-        return { error: 'Record the customer decision date.' };
-      }
-      if (stage === 'Rejected' && !String(payload.remarks || '').trim()) {
-        return { error: 'Record why the customer rejected the quotation.' };
-      }
-
-      patchRequest(id, (row) => {
-        const current = mergeCommercial(row.commercial, payload.commercial);
-        const at = stamp();
-        const acceptance =
-          stage === 'Accepted' || stage === 'Rejected'
-            ? {
-                ...current.acceptance,
-                decision: stage,
-                date: payload.acceptanceDate || today(),
-                poReference: String(payload.poReference || current.acceptance.poReference || '').trim(),
-                remarks: String(payload.remarks || current.acceptance.remarks || '').trim(),
-              }
-            : current.acceptance;
-
-        return withHistory(
-          {
-            ...row,
-            status: nextStatus,
-            commercial: {
-              ...current,
-              stage,
-              acceptance,
-              commercialReview:
-                stage === 'Commercial Review'
-                  ? { ...current.commercialReview, status: 'Under Review' }
-                  : stage === 'Submitted to Customer'
-                    ? { ...current.commercialReview, status: 'Approved' }
-                    : current.commercialReview,
-              stageHistory: [
-                ...(current.stageHistory || []),
-                {
-                  id: `${row.id}-QS-${(current.stageHistory?.length || 0) + 1}`,
-                  stage,
-                  at,
-                  by,
-                  note:
-                    String(payload.note || '').trim() ||
-                    (stage === 'Submitted to Customer'
-                      ? `Quotation ${current.technical.quotationNumber} Rev ${current.technical.revision} submitted to the customer.`
-                      : stage === 'Accepted'
-                        ? 'Customer accepted the quotation.'
-                        : stage === 'Rejected'
-                          ? 'Customer rejected the quotation.'
-                          : `Quotation moved to ${stage}.`),
-                },
-              ],
-            },
-          },
-          {
-            action: `Quotation — ${stage}`,
-            by,
-            detail:
-              String(payload.note || '').trim() ||
-              (stage === 'Accepted'
-                ? 'Customer accepted the quotation; project creation is now available.'
-                : stage === 'Rejected'
-                  ? 'Customer rejected the quotation.'
-                  : `Quotation moved to ${stage}.`),
-            status: nextStatus,
-          },
-        );
-      });
-      return {};
-    };
-
     const markConverted = (id, projectId, { by = 'Design Admin' } = {}) => {
       const record = getRequest(id);
       if (!record) return { error: 'Request not found.' };
@@ -640,13 +550,12 @@ export function EnquiryRequestProvider({ children }) {
       addRequest,
       updateRequest,
       deleteRequest,
+      renameDepartmentReferences,
       startReview,
       saveAssessment,
       raiseClarification,
       respondClarification,
       recordDecision,
-      saveCommercial,
-      moveQuotationStage,
       markConverted,
       attachDocument,
       removeDocument,

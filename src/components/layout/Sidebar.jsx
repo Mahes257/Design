@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Bell,
-  ChevronDown,
   Clock3,
   LogOut,
   PanelLeftClose,
@@ -12,8 +11,7 @@ import {
 import { BRAND_NAME, BRAND_SUBLABEL, BrandMark } from '../../constants/brand';
 import {
   DASHBOARD,
-  LIFECYCLE_GROUPS,
-  findLifecycleGroup,
+  NAV_ITEMS,
   findLifecycleItem,
   normalizePath,
 } from '../../config/navigation';
@@ -21,11 +19,11 @@ import Button from '../common/Button';
 import Modal from '../common/Modal';
 
 /**
- * Sidebar — brand, menu search and the manufacturing lifecycle navigation.
+ * Sidebar — brand, menu search and one flat list of the 16 ERP entries.
  *
- * Groups are collapsible; each child is a real route. Existing module URLs are
- * preserved and the new lifecycle destinations resolve to shared placeholder
- * dashboards. Submodule tabs stay inside their module page.
+ * Every entry is a real route, except Materials Management, which is shown as
+ * a display-only "coming soon" entry. Submodule tabs stay inside their module
+ * page. The list has no folder groups, chevrons or counts.
  */
 export default function Sidebar({
   pathname,
@@ -36,48 +34,27 @@ export default function Sidebar({
   onNavigate,
 }) {
   const path = normalizePath(pathname);
-  const isDashboard = path === '/' || path === DASHBOARD.path;
-  const activeGroup = useMemo(() => findLifecycleGroup(path), [path]);
   const activeItem = useMemo(() => findLifecycleItem(path), [path]);
 
   const [menuSearch, setMenuSearch] = useState('');
-  const [openGroups, setOpenGroups] = useState(
-    () => new Set([activeGroup?.key || LIFECYCLE_GROUPS[0].key]),
-  );
   const [tooltip, setTooltip] = useState(null);
   const [signOutOpen, setSignOutOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
 
-  /* A route change ends a menu search and reveals the active lifecycle group. */
+  /* A route change ends a menu search. */
   useEffect(() => {
     setMenuSearch('');
-    if (!activeGroup?.key) return;
-
-    setOpenGroups((current) => {
-      if (current.has(activeGroup.key)) return current;
-      return new Set(current).add(activeGroup.key);
-    });
-  }, [pathname, activeGroup?.key]);
+  }, [pathname]);
 
   const query = menuSearch.trim().toLowerCase();
-  const visibleGroups = useMemo(() => {
-    if (!query) return LIFECYCLE_GROUPS;
+  const visibleItems = useMemo(() => {
+    if (!query) return NAV_ITEMS;
 
-    return LIFECYCLE_GROUPS.map((group) => {
-      if (group.path) {
-        const matches =
-          group.label.toLowerCase().includes(query) ||
-          group.searchTerms?.some((term) => term.includes(query));
-        return matches ? group : null;
-      }
-
-      const groupMatches = group.label.toLowerCase().includes(query);
-      const items = groupMatches
-        ? group.items
-        : group.items.filter((item) => item.label.toLowerCase().includes(query));
-
-      return items.length ? { ...group, items } : null;
-    }).filter(Boolean);
+    return NAV_ITEMS.filter(
+      (item) =>
+        item.label.toLowerCase().includes(query) ||
+        item.searchTerms?.some((term) => term.includes(query)),
+    );
   }, [query]);
 
   const showTip = (event, label) => {
@@ -91,29 +68,6 @@ export default function Sidebar({
   const go = (to) => {
     onNavigate(to);
     if (query) setMenuSearch('');
-  };
-
-  const toggleGroup = (group) => {
-    /* On the collapsed desktop rail, a group click first reveals the sidebar. */
-    if (!expanded && !isMobile) {
-      onToggle();
-      setOpenGroups(new Set([group.key]));
-      return;
-    }
-
-    /* Search results are forced open; a click returns to normal accordion use. */
-    if (query) {
-      setMenuSearch('');
-      setOpenGroups((current) => new Set(current).add(group.key));
-      return;
-    }
-
-    setOpenGroups((current) => {
-      const next = new Set(current);
-      if (next.has(group.key)) next.delete(group.key);
-      else next.add(group.key);
-      return next;
-    });
   };
 
   const toggleLabel = isMobile
@@ -158,107 +112,44 @@ export default function Sidebar({
             </div>
           </div>
 
-          {/* Navigation — lifecycle groups with route-backed children */}
+          {/* Navigation — one flat list, no folder groups */}
           <nav className="sb-nav" aria-label="Primary">
-            <button
-              type="button"
-              className={`sb-nav-item${isDashboard ? ' is-active' : ''}`}
-              onClick={() => go(DASHBOARD.path)}
-              onMouseEnter={(event) => showTip(event, DASHBOARD.label)}
-              onMouseLeave={hideTip}
-              aria-current={isDashboard ? 'page' : undefined}
-              aria-label={DASHBOARD.label}
-            >
-              <DASHBOARD.icon className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span className="sb-label">{DASHBOARD.label}</span>
-            </button>
-
-            {visibleGroups.map((group) => {
-              const GroupIcon = group.icon;
-              const isOpen = query ? true : openGroups.has(group.key);
-              const isActiveGroup = activeGroup?.key === group.key;
-              const childrenId = `sb-group-${group.key}`;
-
-              if (group.path) {
-                return (
-                  <button
-                    key={group.key}
-                    type="button"
-                    className={`sb-nav-item${isActiveGroup ? ' is-active' : ''}`}
-                    onClick={() => go(group.path)}
-                    onMouseEnter={(event) => showTip(event, group.label)}
-                    onMouseLeave={hideTip}
-                    aria-current={isActiveGroup ? 'page' : undefined}
-                    aria-label={group.label}
-                    title={group.label}
-                  >
-                    <GroupIcon className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    <span className="sb-label">{group.label}</span>
-                  </button>
-                );
-              }
+            {visibleItems.map((item) => {
+              const ItemIcon = item.icon;
+              const isActive = activeItem?.key === item.key;
+              const isComingSoon = Boolean(item.comingSoon);
+              const accessibleLabel = isComingSoon ? `${item.label} — coming soon` : item.label;
 
               return (
-                <div
-                  key={group.key}
-                  className="sb-group"
-                  data-open={isOpen}
+                <button
+                  key={item.key}
+                  type="button"
+                  className={`sb-nav-item${isActive ? ' is-active' : ''}${
+                    isComingSoon ? ' is-coming-soon' : ''
+                  }`}
+                  onClick={() => {
+                    /* A coming-soon entry owns no route, so it never navigates. */
+                    if (!isComingSoon) go(item.path);
+                  }}
+                  onMouseEnter={(event) => showTip(event, accessibleLabel)}
+                  onMouseLeave={hideTip}
+                  aria-current={isActive ? 'page' : undefined}
+                  aria-disabled={isComingSoon || undefined}
+                  aria-label={accessibleLabel}
+                  title={accessibleLabel}
                 >
-                  <button
-                    type="button"
-                    className={`sb-nav-item sb-group-header${isActiveGroup ? ' is-parent-active' : ''}`}
-                    onClick={() => toggleGroup(group)}
-                    onMouseEnter={(event) => showTip(event, group.label)}
-                    onMouseLeave={hideTip}
-                    aria-expanded={isOpen}
-                    aria-controls={childrenId}
-                    aria-label={`${group.label}, ${group.items.length} ${
-                      group.items.length === 1 ? 'item' : 'items'
-                    }`}
-                    title={group.label}
-                  >
-                    <GroupIcon className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    <span className="sb-label sb-label--flex">{group.label}</span>
-                    <span className="sb-group-count sb-label" aria-hidden="true">
-                      {group.items.length}
+                  <ItemIcon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span className="sb-label">{item.label}</span>
+                  {isComingSoon && (
+                    <span className="sb-soon-badge" aria-hidden="true">
+                      Coming soon
                     </span>
-                    <span className="sb-chevron-btn" aria-hidden="true">
-                      <ChevronDown
-                        className={`sb-group-chevron${isOpen ? ' rotated' : ''}`}
-                      />
-                    </span>
-                  </button>
-
-                  <div className="sb-group-children" id={childrenId}>
-                    <div className="sb-group-children-inner">
-                      {group.items.map((item) => {
-                        const ItemIcon = item.icon;
-                        const isActive = activeItem?.key === item.key;
-
-                        return (
-                          <button
-                            key={item.key}
-                            type="button"
-                            className={`sb-subitem${isActive ? ' is-active' : ''}`}
-                            onClick={() => go(item.path)}
-                            aria-current={isActive ? 'page' : undefined}
-                            title={item.label}
-                          >
-                            <ItemIcon aria-hidden="true" />
-                            <span className="sb-subitem-label">{item.label}</span>
-                            {item.isPlaceholder && (
-                              <span className="sb-subitem-badge">Soon</span>
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </div>
+                  )}
+                </button>
               );
             })}
 
-            {query && visibleGroups.length === 0 && (
+            {query && visibleItems.length === 0 && (
               <p className="sb-empty">No menu item matches “{menuSearch}”.</p>
             )}
           </nav>

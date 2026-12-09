@@ -191,10 +191,6 @@ export default function EngineeringReleaseTab() {
           emptyContent={<EmptyState icon={FileCheck2} title="No releases" message="Approved and revision-updated changes will appear here after release." />}
         />
       </section>
-      <p className="mech-footnote">
-        Each release is an immutable local snapshot of the approved proposed revisions. The current released BOM and
-        drawing remain preserved, and Purchase / Production acknowledgement is tracked independently.
-      </p>
 
       <Modal
         open={Boolean(releaseTarget)}

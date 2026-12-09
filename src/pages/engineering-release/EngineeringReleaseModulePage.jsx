@@ -14,33 +14,8 @@ import { useEngineeringRelease } from '../../context/EngineeringReleaseContext';
 import ChangeRegisterTab from './ChangeRegisterTab';
 import EcrEcoTab from './EcrEcoTab';
 import EngineeringReleaseTab from './EngineeringReleaseTab';
-import { WORKFLOW_STEPS } from './engineeringReleaseUi';
 
 const MODULE = MODULES.find((module) => module.key === 'engineering-release');
-
-function WorkflowStrip({ activeTab }) {
-  const active =
-    activeTab?.key === 'ecr-register' ? 0 : activeTab?.key === 'eco-management' ? 3 : 8;
-  return (
-    <div className="approvals-workflow">
-      <div className="approvals-workflow-track">
-        {WORKFLOW_STEPS.map((step, index) => (
-          <span
-            key={step.key}
-            className={`approvals-workflow-step${index === active ? ' is-active' : ''}${index < active ? ' is-complete' : ''}`}
-          >
-            <span>{String(index + 1).padStart(2, '0')}</span>
-            {step.label}
-          </span>
-        ))}
-      </div>
-      <p>
-        ECR → Impact Assessment → ECR Decision → ECO Creation → ECO Review → Implementation → Revision Updated.
-        Each revision is raised through its owning module and released snapshots remain preserved.
-      </p>
-    </div>
-  );
-}
 
 export default function EngineeringReleaseModulePage() {
   const { pathname } = useLocation();
@@ -78,7 +53,6 @@ export default function EngineeringReleaseModulePage() {
       }
       tabs={<ModuleTabs module={MODULE} activeTab={tab} />}
     >
-      <WorkflowStrip activeTab={tab} />
       <KpiGrid className="approvals-kpi-grid">
         <StatCard icon={GitPullRequest} label="Open ECRs / ECOs" value={String(stats.open)} sub="Changes still in the controlled workflow" tone="orange" />
         <StatCard icon={ListChecks} label="ECO Review Queue" value={String(stats.pendingEcoReview)} sub="Awaiting an explicit ECO decision" tone="blue" />
@@ -89,11 +63,6 @@ export default function EngineeringReleaseModulePage() {
       {tab.key === 'ecr-register' && <ChangeRegisterTab />}
       {tab.key === 'eco-management' && <EcrEcoTab />}
       {tab.key === 'revision-release-history' && <EngineeringReleaseTab />}
-
-      <div className="approvals-audit-note">
-        <ShieldCheck aria-hidden="true" />
-        <span>Frontend-only workflow simulation. No ERP authorization, procurement transaction or production order is created.</span>
-      </div>
     </PageLayout>
   );
 }

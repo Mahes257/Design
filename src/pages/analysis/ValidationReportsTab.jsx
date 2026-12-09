@@ -257,7 +257,7 @@ export default function ValidationReportsTab() {
     { key: 'analysisCount', label: 'Analysis Count' },
     { key: 'verifiedCount', label: 'Verified Evidence Count' },
     { key: 'preparedBy', label: 'Prepared By' },
-    { key: 'reviewer', label: 'Technical Reviewer' },
+    { key: 'reviewer', label: 'Simulation Engineer' },
     { key: 'revision', label: 'Revision' },
     { key: 'reportDate', label: 'Report Date' },
     { key: 'status', label: 'Status' },
@@ -697,10 +697,6 @@ export default function ValidationReportsTab() {
               }}
             />
           </section>
-          <p className="mech-footnote">
-            A validation report consolidates analysis evidence by reference. Report approval does not
-            approve the underlying design, and only verified analyses count as verified evidence.
-          </p>
         </>
       )}
 

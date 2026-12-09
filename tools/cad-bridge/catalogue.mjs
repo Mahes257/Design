@@ -17,7 +17,7 @@
  */
 
 export const BRIDGE_SERVICE = 'mechanical-design-cad-bridge';
-export const BRIDGE_VERSION = '1.2.0';
+export const BRIDGE_VERSION = '1.3.0';
 
 export const BRIDGE_APPLICATIONS = [
   {
@@ -171,14 +171,41 @@ export const BRIDGE_APPLICATIONS = [
   },
   {
     id: 'fusion',
-    name: 'Autodesk Fusion',
+    name: 'Autodesk Fusion 360',
     publisher: 'Autodesk',
     executables: ['Fusion360.exe'],
     productMatch: /fusion 360|autodesk fusion/i,
-    extensions: ['f3d', 'step', 'stp', 'iges', 'igs', 'stl', 'obj', 'dxf', 'dwg', 'sldprt', 'ipt'],
+    // Autodesk installs Fusion under webdeploy/production/<build hash>, and the
+    // hash changes with every release. Fusion registers no App Paths entry, so
+    // these roots are searched for the newest Fusion360.exe.
+    installRoots: [
+      '%LOCALAPPDATA%\\Autodesk\\webdeploy\\production',
+      '%PROGRAMFILES%\\Autodesk\\webdeploy\\production',
+      '%PROGRAMFILES(X86)%\\Autodesk\\webdeploy\\production',
+    ],
+    // Autodesk documents a protocol handler that opens a local file. The bridge
+    // uses it for Fusion so the file is imported by the supported mechanism.
+    launch: {
+      method: 'protocol',
+      protocolBase: 'fusion360://host/?command=open&file=',
+      documentation:
+        'https://help.autodesk.com/cloudhelp/ENU/Fusion-360-API/files/OpeningFilesFromWebPage_UM.htm',
+    },
+    extensions: ['f3d', 'step', 'stp', 'iges', 'igs', 'stl', 'obj', '3mf', 'sat', 'sab', 'dxf', 'dwg', 'sldprt', 'ipt'],
   },
 ];
 
 export function bridgeApplicationFor(id) {
   return BRIDGE_APPLICATIONS.find((app) => app.id === id) || null;
+}
+
+/**
+ * Build the vendor-documented protocol URL for a prepared local file.
+ * The bridge resolves the application from its own catalogue and the path from
+ * the file it just wrote, so a caller can never inject a URL or target.
+ */
+export function protocolLaunchUrl(application, filePath) {
+  const base = application?.launch?.protocolBase;
+  if (!base || !filePath) return '';
+  return `${base}${encodeURIComponent(String(filePath).replace(/\\/g, '/'))}`;
 }

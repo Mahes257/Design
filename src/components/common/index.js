@@ -3,6 +3,7 @@ export { default as PageHeader } from './PageHeader';
 export { default as PageLayout } from './PageLayout';
 export { default as Button, IconButton } from './Button';
 export { default as Card } from './Card';
+export { default as CollapsibleCard } from './CollapsibleCard';
 export { default as StatCard, KpiGrid } from './StatCard';
 export { default as Tabs, SegmentedTabs } from './Tabs';
 export { default as ModuleTabs } from './ModuleTabs';

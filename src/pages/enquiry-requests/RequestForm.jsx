@@ -9,7 +9,12 @@ import {
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { Button, Card, Input, Select, Textarea } from '../../components/common';
+import CollapsibleFormSection, { useRevealInvalidField } from '../../components/common/CollapsibleFormSection';
+import DraftStatusBar from '../../components/drafts/DraftStatusBar';
+import useAutoSaveDraft from '../../hooks/useAutoSaveDraft';
 import { useEnquiryRequests } from '../../context/EnquiryRequestContext';
+import { useDepartments } from '../../context/DepartmentContext';
+import { departmentIdForName } from '../../services/departments/departmentService';
 import { APP_USER } from '../../constants/brand';
 import {
   REQUEST_CATEGORIES,
@@ -70,13 +75,31 @@ function SourceField({ definition, value, error, onChange }) {
 export default function RequestForm({ record = null, onSaved, onCancel, embedded = false }) {
   const navigate = useNavigate();
   const { addRequest, updateRequest } = useEnquiryRequests();
+  const { departments, activeDepartments } = useDepartments();
   const editing = Boolean(record);
   const [form, setForm] = useState(() =>
     record ? requestToForm(record) : createEmptyRequestForm(),
   );
   const [errors, setErrors] = useState({});
+  useRevealInvalidField(errors);
   const [banner, setBanner] = useState('');
   const [bannerTone, setBannerTone] = useState('error');
+  const draft = useAutoSaveDraft({
+    moduleKey: 'enquiry-request',
+    formKey: 'request-create',
+    route: '/customer-sales/create',
+    title: 'Request draft',
+    data: { form },
+    enabled: !editing && !embedded,
+    onRestore: (saved) => {
+      if (saved.form) setForm((previous) => ({ ...previous, ...saved.form }));
+    },
+    onReset: () => {
+      setForm(createEmptyRequestForm());
+      setErrors({});
+      setBanner('');
+    },
+  });
 
   const setField = (key, value) => {
     setForm((previous) => ({ ...previous, [key]: value }));
@@ -90,10 +113,16 @@ export default function RequestForm({ record = null, onSaved, onCancel, embedded
   };
 
   const setSourceField = (key, value) => {
-    setForm((previous) => ({
-      ...previous,
-      sourceFields: { ...previous.sourceFields, [key]: value },
-    }));
+    setForm((previous) => {
+      const sourceFields = { ...previous.sourceFields, [key]: value };
+      if (key === 'requestingDepartment') {
+        sourceFields.fromDepartmentId = departmentIdForName(departments, value);
+      }
+      if (key === 'requiredByDepartment') {
+        sourceFields.toDepartmentId = departmentIdForName(departments, value);
+      }
+      return { ...previous, sourceFields };
+    });
     setErrors((previous) => {
       if (!previous[key]) return previous;
       const next = { ...previous };
@@ -130,6 +159,7 @@ export default function RequestForm({ record = null, onSaved, onCancel, embedded
     }
 
     const result = addRequest(form, { submit, by: APP_USER.name });
+    if (!embedded && !result?.error) draft.clearDraft();
     if (result?.error) {
       setErrors(result.errors || {});
       setBannerTone('error');
@@ -148,6 +178,19 @@ export default function RequestForm({ record = null, onSaved, onCancel, embedded
   const meta = SOURCE_META[form.source];
   const sourceFields = SOURCE_FIELDS[form.source] || [];
 
+  /* Department selectors read the shared list; an inactive value already on
+     the record is kept visible so editing does not silently clear it. */
+  const departmentOptions = activeDepartments.map((row) => row.name);
+  const withDepartmentOptions = (definition) => {
+    if (definition.key !== 'requestingDepartment' && definition.key !== 'requiredByDepartment') {
+      return definition;
+    }
+    const current = form.sourceFields?.[definition.key];
+    const options = [...departmentOptions];
+    if (current && !options.includes(current)) options.unshift(current);
+    return { ...definition, options };
+  };
+
   return (
     <form
       className={`er-request-form${embedded ? ' is-embedded' : ''}`}
@@ -164,10 +207,12 @@ export default function RequestForm({ record = null, onSaved, onCancel, embedded
         </div>
       )}
 
-      <Card
+      {!embedded && <DraftStatusBar draft={draft} label="Request" />}
+
+      <CollapsibleFormSection
         icon={ClipboardList}
         title="Request Information"
-        subtitle="Common fields captured for every request source"
+        description="Common fields captured for every request source"
       >
         <div className="form-grid">
           <div className="form-field">
@@ -267,12 +312,12 @@ export default function RequestForm({ record = null, onSaved, onCancel, embedded
             />
           </div>
         </div>
-      </Card>
+      </CollapsibleFormSection>
 
-      <Card
+      <CollapsibleFormSection
         icon={Info}
         title={`${form.source} Requirements`}
-        subtitle={meta?.description}
+        description={meta?.description}
       >
         <p className="er-section-note">
           Fields marked <strong>*</strong> are mandatory. Switching the request source keeps values
@@ -282,19 +327,19 @@ export default function RequestForm({ record = null, onSaved, onCancel, embedded
           {sourceFields.map((definition) => (
             <SourceField
               key={definition.key}
-              definition={definition}
+              definition={withDepartmentOptions(definition)}
               value={form.sourceFields?.[definition.key] || ''}
               error={errors[definition.key]}
               onChange={setSourceField}
             />
           ))}
         </div>
-      </Card>
+      </CollapsibleFormSection>
 
-      <Card
+      <CollapsibleFormSection
         icon={FileCheck2}
         title="Attachments & Remarks"
-        subtitle="Supporting documents follow the existing local attachment pattern"
+        description="Supporting documents follow the existing local attachment pattern"
       >
         <div className="form-grid">
           <div className="form-grid-full">
@@ -315,7 +360,7 @@ export default function RequestForm({ record = null, onSaved, onCancel, embedded
             />
           </div>
         </div>
-      </Card>
+      </CollapsibleFormSection>
 
       <div className="project-form-actions">
         <div className="project-form-actions-left">

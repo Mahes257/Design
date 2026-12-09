@@ -1,15 +1,14 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRightLeft,
   ClipboardList,
-  ClipboardPen,
   Filter,
   FolderKanban,
   Inbox,
   Pencil,
-  Plus,
   RefreshCw,
   SearchCheck,
+  Settings2,
   Trash2,
   TriangleAlert,
   X,
@@ -25,9 +24,18 @@ import {
   SearchInput,
   Select,
   StatCard,
+  Tabs,
   Toolbar,
 } from '../../components/common';
 import { useEnquiryRequests } from '../../context/EnquiryRequestContext';
+import { useDepartments } from '../../context/DepartmentContext';
+import {
+  departmentName,
+  matchesDepartment,
+  requestFromDepartment,
+  requestToDepartment,
+} from '../../services/departments/departmentService';
+import DepartmentManagerDrawer from './DepartmentManagerDrawer';
 import {
   DELETABLE_STATUSES,
   LOCKED_STATUSES,
@@ -48,11 +56,16 @@ import {
 } from './enquiryRequestUi';
 
 const EMPTY_FILTERS = { source: 'All', category: 'All', status: 'All', priority: 'All', from: '' };
+const ALL_SOURCES_TAB = 'All Requests';
 
 export default function RequestRegisterTab() {
   const navigate = useNavigate();
-  const { requests, nextRequestId, deleteRequest } = useEnquiryRequests();
+  const { requests, deleteRequest } = useEnquiryRequests();
+  const { departments, activeDepartments, ensureDepartments } = useDepartments();
   const { openConvert, convertDialog } = useRequestConversion();
+  const [sourceTab, setSourceTab] = useState(ALL_SOURCES_TAB);
+  const [departmentId, setDepartmentId] = useState('all');
+  const [departmentsOpen, setDepartmentsOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [draftFilters, setDraftFilters] = useState(EMPTY_FILTERS);
@@ -73,19 +86,65 @@ export default function RequestRegisterTab() {
         'Under Feasibility Assessment',
         'Returned for Clarification',
       ]),
-      accepted: count(['Accepted', 'Quotation in Progress', 'Submitted to Customer', 'Quotation Accepted']),
+      accepted: count(['Accepted', 'Converted to Project']),
       customers: requests.filter((row) => row.source === 'Customer').length,
     };
   }, [requests]);
 
+  const interDepartmentRequests = useMemo(
+    () => requests.filter((row) => row.source === 'Inter-Department'),
+    [requests],
+  );
+
+  /* Older records only store department names; give each one a tab. */
+  useEffect(() => {
+    ensureDepartments(
+      interDepartmentRequests.flatMap((row) => [
+        requestFromDepartment(row),
+        requestToDepartment(row),
+      ]),
+    );
+  }, [interDepartmentRequests, ensureDepartments]);
+
+  const sourceTabItems = useMemo(
+    () => [
+      { key: ALL_SOURCES_TAB, label: 'All Requests', count: requests.length },
+      ...REQUEST_SOURCES.map((source) => ({
+        key: source,
+        label: source,
+        count: requests.filter((row) => row.source === source).length,
+      })),
+    ],
+    [requests],
+  );
+
+  const departmentCounts = useMemo(() => {
+    const map = new Map();
+    activeDepartments.forEach((department) => {
+      map.set(
+        department.id,
+        interDepartmentRequests.filter((row) => matchesDepartment(row, department)).length,
+      );
+    });
+    return map;
+  }, [activeDepartments, interDepartmentRequests]);
+
+  const activeDepartment =
+    departmentId === 'all' ? null : departments.find((row) => row.id === departmentId) || null;
+
   const hasFilters = useMemo(
-    () => Object.entries(filters).some(([, value]) => value && value !== 'All'),
-    [filters],
+    () =>
+      sourceTab !== ALL_SOURCES_TAB ||
+      Boolean(activeDepartment) ||
+      Object.entries(filters).some(([, value]) => value && value !== 'All'),
+    [filters, sourceTab, activeDepartment],
   );
 
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
     return requests.filter((row) => {
+      if (sourceTab !== ALL_SOURCES_TAB && row.source !== sourceTab) return false;
+      if (activeDepartment && !matchesDepartment(row, activeDepartment)) return false;
       if (filters.source !== 'All' && row.source !== filters.source) return false;
       if (filters.category !== 'All' && row.category !== filters.category) return false;
       if (filters.status !== 'All' && row.status !== filters.status) return false;
@@ -96,17 +155,37 @@ export default function RequestRegisterTab() {
         .filter(Boolean)
         .some((value) => String(value).toLowerCase().includes(query));
     });
-  }, [requests, search, filters]);
+  }, [requests, search, filters, sourceTab, activeDepartment]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const currentPage = Math.min(page, totalPages);
   const pageRows = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
-  const pageInfo = `Showing ${filtered.length} of ${requests.length} requests`;
+  const scopeTotal = useMemo(
+    () =>
+      requests.filter((row) => {
+        if (sourceTab !== ALL_SOURCES_TAB && row.source !== sourceTab) return false;
+        if (activeDepartment && !matchesDepartment(row, activeDepartment)) return false;
+        return true;
+      }).length,
+    [requests, sourceTab, activeDepartment],
+  );
+
+  const scopeLabel = activeDepartment ? activeDepartment.name : sourceTab !== ALL_SOURCES_TAB ? sourceTab : '';
+  const pageInfo = `${scopeLabel ? `${scopeLabel} · ` : ''}Showing ${filtered.length} of ${scopeTotal} requests`;
 
   const resetFilters = () => {
     setSearch('');
     setFilters(EMPTY_FILTERS);
     setDraftFilters(EMPTY_FILTERS);
+    setPage(1);
+  };
+
+  const resetScope = () => {
+    setSourceTab(ALL_SOURCES_TAB);
+    setDepartmentId('all');
+    setFilters(EMPTY_FILTERS);
+    setDraftFilters(EMPTY_FILTERS);
+    setSearch('');
     setPage(1);
   };
 
@@ -144,6 +223,38 @@ export default function RequestRegisterTab() {
       width: 160,
       render: (row) => <span className="chip chip-mint">{row.category}</span>,
     },
+    ...(sourceTab === 'Inter-Department'
+      ? [
+          {
+            key: 'fromDepartment',
+            label: 'From Department',
+            width: 150,
+            render: (row) => (
+              <span className="er-dept-cell">
+                {departmentName(
+                  departments,
+                  row.sourceFields?.fromDepartmentId,
+                  requestFromDepartment(row),
+                ) || '—'}
+              </span>
+            ),
+          },
+          {
+            key: 'toDepartment',
+            label: 'To Department',
+            width: 150,
+            render: (row) => (
+              <span className="er-dept-cell is-target">
+                {departmentName(
+                  departments,
+                  row.sourceFields?.toDepartmentId,
+                  requestToDepartment(row),
+                ) || '—'}
+              </span>
+            ),
+          },
+        ]
+      : []),
     {
       key: 'requester',
       label: 'Requester / Department',
@@ -200,10 +311,68 @@ export default function RequestRegisterTab() {
 
   return (
     <>
+      <div className="er-source-tabs">
+        <Tabs
+          items={sourceTabItems}
+          activeKey={sourceTab}
+          onChange={(key) => {
+            setSourceTab(key);
+            setDepartmentId('all');
+            setPage(1);
+          }}
+          ariaLabel="Request categories"
+        />
+      </div>
+
+      {sourceTab === 'Inter-Department' && (
+        <div className="er-dept-bar">
+          <div className="dept-tabs" role="tablist" aria-label="Inter-department departments">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={departmentId === 'all'}
+              className={`dept-tab${departmentId === 'all' ? ' active' : ''}`}
+              onClick={() => {
+                setDepartmentId('all');
+                setPage(1);
+              }}
+            >
+              All
+              <span className="tab-count">{interDepartmentRequests.length}</span>
+            </button>
+            {activeDepartments.map((department) => (
+              <button
+                key={department.id}
+                type="button"
+                role="tab"
+                aria-selected={departmentId === department.id}
+                className={`dept-tab${departmentId === department.id ? ' active' : ''}`}
+                title={department.description || department.name}
+                onClick={() => {
+                  setDepartmentId(department.id);
+                  setPage(1);
+                }}
+              >
+                {department.name}
+                <span className="tab-count">{departmentCounts.get(department.id) || 0}</span>
+              </button>
+            ))}
+          </div>
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={Settings2}
+            onClick={() => setDepartmentsOpen(true)}
+          >
+            Manage Departments
+          </Button>
+        </div>
+      )}
+
       <KpiGrid className="ce-kpi-grid">
         <StatCard icon={Inbox} label="Total Requests" value={String(stats.total)} sub="All four request sources" tone="blue" />
         <StatCard icon={SearchCheck} label="Under Assessment" value={String(stats.assessment)} sub="Initial review, clarification or feasibility" tone="purple" />
-        <StatCard icon={FolderKanban} label="Accepted / Quoted" value={String(stats.accepted)} sub="Ready for downstream workflow" tone="emerald" />
+        <StatCard icon={FolderKanban} label="Accepted / Converted" value={String(stats.accepted)} sub="Approved assessments and linked projects" tone="emerald" />
         <StatCard icon={ClipboardList} label="Customer Requests" value={String(stats.customers)} sub="Customer enquiry and RFQ records" tone="orange" />
       </KpiGrid>
 
@@ -223,7 +392,7 @@ export default function RequestRegisterTab() {
               {filtersOpen ? 'Hide Filters' : 'Show Filters'}
             </Button>
             {hasFilters && (
-              <Button variant="ghost" icon={X} onClick={resetFilters}>
+              <Button variant="ghost" icon={X} onClick={resetScope}>
                 Clear
               </Button>
             )}
@@ -244,9 +413,6 @@ export default function RequestRegisterTab() {
               placeholder="Search request ID, title or requester..."
               ariaLabel="Search requests"
             />
-            <Button size="sm" variant="secondary" icon={Plus} onClick={() => navigate('/customer-sales/create')}>
-              Add New Request
-            </Button>
           </>
         }
         count={pageInfo}
@@ -336,9 +502,6 @@ export default function RequestRegisterTab() {
                 icon: Pencil,
               },
               { key: 'assess', label: 'Technical assessment', icon: SearchCheck },
-              ...(row.source === 'Customer'
-                ? [{ key: 'quote', label: 'Quotation & commercial review', icon: ClipboardPen }]
-                : []),
               {
                 key: 'convert',
                 label: row.linkedProjectId
@@ -356,7 +519,6 @@ export default function RequestRegisterTab() {
             if (key === 'view') navigate(`/customer-sales/requests/${row.id}`);
             if (key === 'edit') navigate(`/customer-sales/create/${row.id}/edit`);
             if (key === 'assess') navigate(`/customer-sales/assessment/${row.id}`);
-            if (key === 'quote') navigate(`/customer-sales/commercial/${row.id}`);
             if (key === 'convert') openConvert(row);
             if (key === 'delete') {
               setDeleteError('');
@@ -369,9 +531,13 @@ export default function RequestRegisterTab() {
           emptyContent={
             <EmptyState
               icon={Inbox}
-              title="No requests found"
-              message="No requests match the current search and filters."
-              action={hasFilters && <Button variant="ghost" onClick={resetFilters}>Clear Filters</Button>}
+              title={activeDepartment ? `No requests for ${activeDepartment.name}` : 'No requests found'}
+              message={
+                activeDepartment
+                  ? `No inter-department request is addressed to ${activeDepartment.name} with the current search and filters.`
+                  : 'No requests match the current search and filters.'
+              }
+              action={hasFilters && <Button variant="ghost" onClick={resetScope}>Clear Filters</Button>}
             />
           }
         />
@@ -387,18 +553,6 @@ export default function RequestRegisterTab() {
             setPage(1);
           }}
         />
-      </section>
-
-      <section className="ce-register-note">
-        <Inbox aria-hidden="true" />
-        <div>
-          <strong>One register for every request source</strong>
-          <p>
-            Next available request ID: <strong>{nextRequestId()}</strong>. Customer, R&amp;D / PDE,
-            Service and Inter-Department requests share this register; use the source filter to
-            work within one intake stream.
-          </p>
-        </div>
       </section>
 
       {convertDialog}
@@ -443,6 +597,8 @@ export default function RequestRegisterTab() {
           </p>
         )}
       </Modal>
+
+      <DepartmentManagerDrawer open={departmentsOpen} onClose={() => setDepartmentsOpen(false)} />
     </>
   );
 }

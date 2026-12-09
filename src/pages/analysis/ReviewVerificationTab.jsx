@@ -46,7 +46,7 @@ const PAGE_SIZE_OPTIONS = [5, 10, 25];
 
 const VIEW_HINTS = {
   pending: 'Submitted analyses waiting for a reviewer to pick them up.',
-  assigned: 'Reviews currently assigned to you as the signed-in technical reviewer.',
+  assigned: 'Reviews currently assigned to you as the signed-in simulation engineer.',
   verification: 'Assigned and under-review records that are actively being verified.',
   changes: 'Reviews returned to the engineer for more evidence.',
   verified: 'Analyses whose evidence has been accepted.',
@@ -332,11 +332,6 @@ export default function ReviewVerificationTab() {
         />
       </section>
 
-      <p className="mech-footnote">
-        Signing in as <strong>{reviewerPersona}</strong> (demonstration reviewer). Verification records
-        the reviewer's decision and comments; it does not release a design or validate simulation
-        results.
-      </p>
 
       <Modal
         open={Boolean(decisionTarget)}

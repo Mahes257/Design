@@ -30,7 +30,14 @@ another computer's installed programs. If a device has no bridge running, that d
    for the current user, starts it, and prints the bridge version. Administrator rights are **not**
    required.
 4. Open the ERP and use **Connect / Retry** in the CAD dialog. The status should read
-   *Local CAD bridge connected (Bridge 1.2.0) — N installed applications reported.*
+   *Local CAD bridge connected (Bridge 1.3.0) — N installed applications reported.*
+
+### Update an existing install
+
+Copy the current `tools\cad-bridge` folder to the computer and run `install-startup.ps1` again. It
+replaces the files in `%LOCALAPPDATA%\MechanicalDesignCadBridge`, stops the old copy and starts the
+new one. Restart the bridge after any update so Autodesk Fusion 360 detection and its protocol
+launch are active.
 
 ### Start it manually (no autostart)
 

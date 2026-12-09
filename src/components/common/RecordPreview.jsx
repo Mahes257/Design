@@ -24,7 +24,6 @@ const LABEL_OVERRIDES = {
   handoverId: 'Handover',
   partNumber: 'Part Number',
   drawingNumber: 'Drawing Number',
-  quotationRef: 'Quotation Reference',
   linkedEnquiryId: 'Customer Enquiry',
   uom: 'UOM',
   qty: 'Quantity',
@@ -165,7 +164,7 @@ export function RecordPreviewDialog({
   if (!record) return null;
 
   const recordId =
-    record.id || record.drawingNumber || record.partNumber || record.quotationRef || 'Record';
+    record.id || record.drawingNumber || record.partNumber || record.reference || 'Record';
   const status = record[statusKey] || record.approvalStatus || record.verificationStatus;
 
   return (

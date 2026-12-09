@@ -10,6 +10,9 @@ import {
   Select,
   Textarea,
 } from '../../components/common';
+import DraftStatusBar from '../../components/drafts/DraftStatusBar';
+import useAutoSaveDraft from '../../hooks/useAutoSaveDraft';
+import CollapsibleFormSection, { useRevealInvalidField } from '../../components/common/CollapsibleFormSection';
 import { useBom } from '../../context/BomContext';
 import { useMechanical } from '../../context/MechanicalContext';
 import { useProjects } from '../../context/ProjectsContext';
@@ -37,6 +40,22 @@ export default function MaterialFormPage() {
     notes: editing?.notes || '',
   }));
   const [errors, setErrors] = useState({});
+  useRevealInvalidField(errors);
+  const [draftBlank] = useState(() => ({ form }));
+  const draft = useAutoSaveDraft({
+    moduleKey: 'bom-cost',
+    formKey: 'material-create',
+    route: '/bom-cost/material/new',
+    title: 'Material draft',
+    data: { form },
+    enabled: !editing,
+    onRestore: (saved) => {
+      if (saved.form) setForm((previous) => ({ ...previous, ...saved.form }));
+    },
+    onReset: () => {
+      setForm(draftBlank.form); setErrors({});
+    },
+  });
 
   if (materialId && !editing) return <Navigate to="/bom-cost/bom" replace />;
   if (editing && !isBomEditable(editingBom)) return <Navigate to="/bom-cost/bom" replace />;
@@ -78,7 +97,7 @@ export default function MaterialFormPage() {
     };
     const result = editing
       ? updateMaterial(formId, payload)
-      : addMaterial({ ...payload, id: formId });
+      : (draft.clearDraft(), addMaterial({ ...payload, id: formId }));
     if (result?.error) {
       showToast(result.error, 'error');
       return;
@@ -111,12 +130,9 @@ export default function MaterialFormPage() {
       <form className="project-form-page" onSubmit={(event) => { event.preventDefault(); save('register'); }} noValidate>
         <div className="mech-form-layout">
           <div className="mech-form-main">
-            <section className="form-section-card is-open">
-              <div className="form-section-head">
-                <span className="form-section-icon" aria-hidden="true"><Boxes /></span>
-                <span className="form-section-text"><strong>Material Requirement</strong><span>Material, quantity and linked engineering references</span></span>
-              </div>
-              <div className="form-section-body">
+<DraftStatusBar draft={draft} label="Material" />
+
+            <CollapsibleFormSection icon={Boxes} title="Material Requirement" description="Material, quantity and linked engineering references">
                 <div className="form-grid">
                   <div className="form-field"><span className="form-label">Requirement ID</span><span className="form-static">{formId}</span></div>
                   <div className="form-field"><span className="form-label">Unit</span><span className="form-static">{catalog.unit || '—'}</span></div>
@@ -145,8 +161,7 @@ export default function MaterialFormPage() {
                 <datalist id="material-part-options">
                   {projectParts.map((part) => <option key={part.id} value={part.partNumber}>{part.name}</option>)}
                 </datalist>
-              </div>
-            </section>
+              </CollapsibleFormSection>
           </div>
 
           <aside className="mech-form-aside">

@@ -15,21 +15,15 @@ import { PlanningProvider } from './context/PlanningContext';
 import { ProjectsProvider } from './context/ProjectsContext';
 import { SettingsProvider } from './context/SettingsContext';
 import { WorkflowConversionProvider } from './context/WorkflowConversionContext';
-import { CustomerEnquiryProvider } from './context/CustomerEnquiryContext';
 import { EnquiryRequestProvider } from './context/EnquiryRequestContext';
-import { QuotationReviewProvider } from './context/QuotationReviewContext';
+import { DepartmentProvider } from './context/DepartmentContext';
+import { DocumentsProvider } from './context/DocumentsContext';
 import { MODULES } from './config/navigation';
 import Dashboard from './pages/Dashboard';
 import ModulePage from './pages/ModulePage';
 import NewProjectPage from './pages/projects/NewProjectPage';
 import ProjectDetailPage from './pages/projects/ProjectDetailPage';
-import ProjectDetailsIndexPage from './pages/projects/ProjectDetailsIndexPage';
 import ProjectsModulePage from './pages/projects/ProjectsModulePage';
-import PlanningModulePage from './pages/planning/PlanningModulePage';
-import DesignPlanFormPage from './pages/planning/DesignPlanFormPage';
-import DesignPlanDetailPage from './pages/planning/DesignPlanDetailPage';
-import DesignTaskFormPage from './pages/planning/DesignTaskFormPage';
-import DesignTaskDetailPage from './pages/planning/DesignTaskDetailPage';
 import ConceptualModulePage from './pages/conceptual/ConceptualModulePage';
 import ConceptFormPage from './pages/conceptual/ConceptFormPage';
 import MechanicalModulePage from './pages/mechanical/MechanicalModulePage';
@@ -79,18 +73,17 @@ import TransferDetailPage from './pages/transfers/TransferDetailPage';
 import DesignHandoverModulePage from './pages/design-handover/DesignHandoverModulePage';
 import NewHandoverPage from './pages/design-handover/NewHandoverPage';
 import HandoverDetailPage from './pages/design-handover/HandoverDetailPage';
+import DocumentsModulePage from './pages/documents/DocumentsModulePage';
 import Module14ReportsPage from './pages/reports/Module14ReportsPage';
 import SettingsModulePage from './pages/settings/SettingsModulePage';
 import EnquiryRequestModulePage from './pages/enquiry-requests/EnquiryRequestModulePage';
 import RequestFormPage from './pages/enquiry-requests/RequestFormPage';
 import RequestDetailPage from './pages/enquiry-requests/RequestDetailPage';
-import QuotationFormPage from './pages/quotation-review/QuotationFormPage';
-import QuotationDetailPage from './pages/quotation-review/QuotationDetailPage';
 
 /**
  * Mechanical Design ERP — frontend shell only.
  *
- * The sidebar links to 13 module routes (plus Dashboard). Each module page
+ * The sidebar links to 15 flat module routes (Dashboard plus 14 modules). Each module page
  * renders its submodules as horizontal tabs, and every tab has its own URL
  * (`/mechanical-design/machine-design`) so direct links and refreshes work.
  *
@@ -101,7 +94,7 @@ import QuotationDetailPage from './pages/quotation-review/QuotationDetailPage';
  * requirement and design task forms. Every other module uses the shared module
  * page.
  */
-const BESPOKE_MODULES = ['customer-sales', 'customer-enquiries', 'quotation-review', 'projects', 'planning', 'conceptual', 'mechanical', 'analysis', 'manufacturing', 'bom', 'cad', 'approvals', 'engineering-release', 'design-handover', 'transfers', 'reports', 'settings'];
+const BESPOKE_MODULES = ['customer-sales', 'customer-enquiries', 'projects', 'planning', 'conceptual', 'mechanical', 'analysis', 'manufacturing', 'bom', 'cad', 'approvals', 'engineering-release', 'design-handover', 'transfers', 'documents', 'reports', 'settings'];
 const GENERIC_MODULES = MODULES.filter((module) => !BESPOKE_MODULES.includes(module.key));
 const REPORT_TABS = MODULES.find((module) => module.key === 'reports')?.tabs || [];
 
@@ -119,9 +112,8 @@ export default function App() {
   return (
     <BrowserRouter>
       <ProjectsProvider>
+        <DepartmentProvider>
         <EnquiryRequestProvider>
-        <CustomerEnquiryProvider>
-        <QuotationReviewProvider>
         <PlanningProvider>
         <ConceptProvider>
         <MechanicalProvider>
@@ -134,6 +126,7 @@ export default function App() {
         <EngineeringReleaseProvider>
         <DesignHandoverProvider>
         <TransfersProvider>
+        <DocumentsProvider>
         <WorkflowConversionProvider>
         <SettingsProvider>
         <Routes>
@@ -145,11 +138,8 @@ export default function App() {
             <Route path="/customer-sales/create" element={<RequestFormPage />} />
             <Route path="/customer-sales/assessment" element={<EnquiryRequestModulePage />} />
             <Route path="/customer-sales/assessment/:requestId" element={<EnquiryRequestModulePage />} />
-            <Route path="/customer-sales/commercial" element={<EnquiryRequestModulePage />} />
-            <Route path="/customer-sales/commercial/:requestId" element={<EnquiryRequestModulePage />} />
             <Route path="/customer-sales/create/:requestId/edit" element={<RequestFormPage />} />
             <Route path="/customer-sales/requests/:requestId" element={<RequestDetailPage />} />
-            <Route path="/customer-sales/quotations" element={<Navigate to="/customer-sales/commercial" replace />} />
             <Route path="/customer-enquiries" element={<Navigate to="/customer-sales" replace />} />
             <Route path="/customer-enquiries/new" element={<Navigate to="/customer-sales/create" replace />} />
             <Route path="/customer-enquiries/:enquiryId/edit" element={<LegacyEnquiryRedirect mode="edit" />} />
@@ -157,18 +147,7 @@ export default function App() {
             <Route path="/customer-enquiries/:enquiryId" element={<LegacyEnquiryRedirect />} />
             <Route path="/customer-enquiry" element={<Navigate to="/customer-sales" replace />} />
 
-            <Route path="/quotation-review" element={<Navigate to="/customer-sales/quotations" replace />} />
-            <Route path="/quotation-review/new" element={<QuotationFormPage />} />
-            <Route path="/quotation-review/:quotationId/edit" element={<QuotationFormPage />} />
-            <Route path="/quotation-review/:quotationId/feasibility" element={<QuotationDetailPage />} />
-            <Route path="/quotation-review/:quotationId/cost-estimate" element={<QuotationDetailPage />} />
-            <Route path="/quotation-review/:quotationId/review" element={<QuotationDetailPage />} />
-            <Route path="/quotation-review/:quotationId/history" element={<QuotationDetailPage />} />
-            <Route path="/quotation-review/:quotationId" element={<QuotationDetailPage />} />
-
             <Route path="/projects" element={<ProjectsModulePage />} />
-            <Route path="/projects/project-details" element={<ProjectDetailsIndexPage />} />
-            <Route path="/projects/all-projects" element={<Navigate to="/projects" replace />} />
             <Route path="/projects/project-team" element={<Navigate to="/projects" replace />} />
             <Route path="/projects/milestones" element={<Navigate to="/projects" replace />} />
             <Route path="/projects/project-status" element={<Navigate to="/projects" replace />} />
@@ -177,25 +156,9 @@ export default function App() {
             <Route path="/projects/all-projects/:projectId" element={<ProjectDetailPage />} />
             <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
 
-            <Route path="/design-planning" element={<PlanningModulePage />} />
-            <Route path="/design-planning/tasks-progress" element={<PlanningModulePage />} />
-            <Route path="/design-planning/design-plans/new" element={<DesignPlanFormPage />} />
-                        <Route path="/design-planning/design-plans/:planId/edit"
-              element={<DesignPlanFormPage />}
-            />
-            <Route
-              path="/design-planning/design-plans/:planId"
-              element={<DesignPlanDetailPage />}
-            />
-            <Route path="/design-planning/design-tasks/new" element={<DesignTaskFormPage />} />
-                        <Route path="/design-planning/design-tasks/:taskId/edit"
-              element={<DesignTaskFormPage />}
-            />
-            <Route
-              path="/design-planning/design-tasks/:taskId"
-              element={<DesignTaskDetailPage />}
-            />
-            <Route path="/design-planning/:submodule" element={<Navigate to="/design-planning" replace />} />
+            {/* Design Planning is merged into Project Management. Old links redirect. */}
+            <Route path="/design-planning/*" element={<Navigate to="/projects" replace />} />
+            <Route path="/design-planning" element={<Navigate to="/projects" replace />} />
 
             <Route path="/conceptual-design" element={<ConceptualModulePage />} />
             <Route path="/conceptual-design/concept-details" element={<ConceptualModulePage />} />
@@ -390,6 +353,8 @@ export default function App() {
             <Route path="/transfers/:transferId/edit" element={<NewTransferPage />} />
             <Route path="/transfers/:transferId" element={<TransferDetailPage />} />
 
+            <Route path="/documents" element={<DocumentsModulePage />} />
+
             <Route path="/reports" element={<Module14ReportsPage />} />
             {REPORT_TABS.map((tab) => (
               <Route key={`reports-${tab.key}`} path={tab.path} element={<Module14ReportsPage />} />
@@ -415,6 +380,7 @@ export default function App() {
         </Routes>
         </SettingsProvider>
         </WorkflowConversionProvider>
+        </DocumentsProvider>
         </TransfersProvider>
         </DesignHandoverProvider>
         </EngineeringReleaseProvider>
@@ -427,9 +393,8 @@ export default function App() {
         </MechanicalProvider>
         </ConceptProvider>
         </PlanningProvider>
-                </QuotationReviewProvider>
-      </CustomerEnquiryProvider>
         </EnquiryRequestProvider>
+        </DepartmentProvider>
       </ProjectsProvider>
     </BrowserRouter>
   );

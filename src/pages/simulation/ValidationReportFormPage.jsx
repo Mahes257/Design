@@ -25,6 +25,9 @@ import {
   StatusBadge,
   Textarea,
 } from '../../components/common';
+import DraftStatusBar from '../../components/drafts/DraftStatusBar';
+import useAutoSaveDraft from '../../hooks/useAutoSaveDraft';
+import CollapsibleFormSection, { useRevealInvalidField } from '../../components/common/CollapsibleFormSection';
 import { useMechanical } from '../../context/MechanicalContext';
 import { useProjects } from '../../context/ProjectsContext';
 import { useSimulation } from '../../context/SimulationContext';
@@ -114,14 +117,31 @@ export default function ValidationReportFormPage() {
     editing ? formFromReport(editing) : emptyForm(defaultProjectId, defaultDesign, defaultDesign?.revision),
   );
   const [openSections, setOpenSections] = useState({
-    report: true,
-    findings: true,
-    issues: true,
-    evidence: true,
-    review: true,
+    report: false,
+    findings: false,
+    issues: false,
+    evidence: false,
+    review: false,
   });
   const [errors, setErrors] = useState({});
+  useRevealInvalidField(errors);
   const [banner, setBanner] = useState(null);
+  const draft = useAutoSaveDraft({
+    moduleKey: 'simulation-validation',
+    formKey: 'validation-report-create',
+    route: '/engineering-analysis/reports/new',
+    title: 'Validation report draft',
+    data: { form },
+    enabled: !editing,
+    onRestore: (saved) => {
+      if (saved.form) setForm((previous) => ({ ...previous, ...saved.form }));
+    },
+    onReset: () => {
+      setForm(emptyForm(defaultProjectId, defaultDesign, defaultDesign?.revision));
+      setErrors({});
+      setBanner(null);
+    },
+  });
 
   if (reportId && !editing) {
     return <Navigate to="/engineering-analysis/reports" replace />;
@@ -226,6 +246,7 @@ export default function ValidationReportFormPage() {
       setBanner({ tone: 'error', message: 'Add a design and report title before saving.' });
       return;
     }
+    if (!editing) draft.clearDraft();
     const id = persist(mode === 'submit' ? 'Draft' : 'Draft');
     if (mode === 'submit') {
       navigate(`/engineering-analysis/reports/${id}`);
@@ -234,30 +255,19 @@ export default function ValidationReportFormPage() {
     navigate(`/engineering-analysis/reports/${id}`);
   };
 
-  const sectionCard = (key, icon, title, subtitle, body) => {
-    const Icon = icon;
-    const open = openSections[key];
-    return (
-      <section className={`form-section-card${open ? ' is-open' : ''}`} key={key}>
-        <button
-          type="button"
-          className="form-section-head"
-          aria-expanded={open}
-          onClick={() => toggleSection(key)}
-        >
-          <span className="form-section-icon" aria-hidden="true">
-            <Icon />
-          </span>
-          <span className="form-section-text">
-            <strong>{title}</strong>
-            <span>{subtitle}</span>
-          </span>
-          <ChevronDown className="form-section-chevron" aria-hidden="true" />
-        </button>
-        {open && <div className="form-section-body">{body}</div>}
-      </section>
-    );
-  };
+  const sectionCard = (key, icon, title, subtitle, body) => (
+    <CollapsibleFormSection
+      key={key}
+      id={key}
+      icon={icon}
+      title={title}
+      description={subtitle}
+      open={Boolean(openSections[key])}
+      onToggle={() => toggleSection(key)}
+    >
+      {body}
+    </CollapsibleFormSection>
+  );
 
   return (
     <PageLayout
@@ -301,6 +311,8 @@ export default function ValidationReportFormPage() {
 
         <div className="sim-report-layout">
           <div className="mech-form-main">
+            <DraftStatusBar draft={draft} label="Validation report" />
+
             {sectionCard(
               'report',
               ClipboardList,

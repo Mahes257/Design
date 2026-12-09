@@ -520,20 +520,18 @@ export default function PartsAssembliesTab() {
                   </DropdownItem>
                 )}
               </Dropdown>
-              <Button
-                variant="secondary"
-                icon={Plus}
-                size="sm"
-                onClick={() =>
-                  navigate(
-                    section === 'parts'
-                      ? '/mechanical-design/parts-assemblies/parts/new'
-                      : '/mechanical-design/parts-assemblies/assemblies/new',
-                  )
-                }
-              >
-                {section === 'parts' ? 'New Part' : 'New Assembly'}
-              </Button>
+              {/* The page header creates parts. Only the assemblies section
+                  needs its own button, because the header action is a part. */}
+              {section !== 'parts' && (
+                <Button
+                  variant="secondary"
+                  icon={Plus}
+                  size="sm"
+                  onClick={() => navigate('/mechanical-design/parts-assemblies/assemblies/new')}
+                >
+                  New Assembly
+                </Button>
+              )}
             </>
           }
           count={section === 'parts' ? partPaging.info : assemblyPaging.info}

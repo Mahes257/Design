@@ -10,6 +10,9 @@ import {
   Select,
   Textarea,
 } from '../../components/common';
+import DraftStatusBar from '../../components/drafts/DraftStatusBar';
+import useAutoSaveDraft from '../../hooks/useAutoSaveDraft';
+import CollapsibleFormSection, { useRevealInvalidField } from '../../components/common/CollapsibleFormSection';
 import { useBom } from '../../context/BomContext';
 import { useMechanical } from '../../context/MechanicalContext';
 import { useProjects } from '../../context/ProjectsContext';
@@ -54,6 +57,22 @@ export default function CostEstimateFormPage() {
     costLines: editing ? costLinesFromEstimate(editing) : blankLines(),
   }));
   const [errors, setErrors] = useState({});
+  useRevealInvalidField(errors);
+  const [draftBlank] = useState(() => ({ form }));
+  const draft = useAutoSaveDraft({
+    moduleKey: 'bom-cost',
+    formKey: 'cost-estimate-create',
+    route: '/bom-cost/estimate/new',
+    title: 'Cost estimate draft',
+    data: { form },
+    enabled: !editing,
+    onRestore: (saved) => {
+      if (saved.form) setForm((previous) => ({ ...previous, ...saved.form }));
+    },
+    onReset: () => {
+      setForm(draftBlank.form); setErrors({});
+    },
+  });
 
   if (estimateId && !editing) return <Navigate to="/bom-cost/cost" replace />;
 
@@ -179,7 +198,10 @@ export default function CostEstimateFormPage() {
       notes: form.notes,
     };
     if (editing) updateEstimate(formId, payload);
-    else addEstimate({ ...payload, id: formId });
+    else {
+      draft.clearDraft();
+      addEstimate({ ...payload, id: formId });
+    }
     showToast(`${formId} ${status === 'Draft' ? 'saved as draft' : 'saved'}.`);
     if (destination === 'register') navigate('/bom-cost/cost');
   };
@@ -208,12 +230,9 @@ export default function CostEstimateFormPage() {
       <form className="project-form-page" onSubmit={(event) => { event.preventDefault(); save(form.status, 'stay'); }} noValidate>
         <div className="mech-form-layout">
           <div className="mech-form-main">
-            <section className="form-section-card is-open">
-              <div className="form-section-head">
-                <span className="form-section-icon" aria-hidden="true"><Coins /></span>
-                <span className="form-section-text"><strong>Estimate Information</strong><span>Source BOM, revision and ownership</span></span>
-              </div>
-              <div className="form-section-body">
+<DraftStatusBar draft={draft} label="Cost estimate" />
+
+            <CollapsibleFormSection icon={Coins} title="Estimate Information" description="Source BOM, revision and ownership">
                 <div className="form-grid">
                   <div className="form-field"><span className="form-label">Estimate ID</span><span className="form-static">{formId}</span></div>
                   <Input id="estimate-date" label="Estimate Date" type="date" value={form.date} onChange={(event) => setField('date', event.target.value)} />
@@ -233,15 +252,9 @@ export default function CostEstimateFormPage() {
                     supplier price is fetched.
                   </p>
                 )}
-              </div>
-            </section>
+              </CollapsibleFormSection>
 
-            <section className="form-section-card is-open">
-              <div className="form-section-head">
-                <span className="form-section-icon" aria-hidden="true"><Coins /></span>
-                <span className="form-section-text"><strong>Cost Breakdown</strong><span>Entered quantities and unit costs; line totals and estimate totals are calculated</span></span>
-              </div>
-              <div className="form-section-body">
+            <CollapsibleFormSection icon={Coins} title="Cost Breakdown" description="Entered quantities and unit costs; line totals and estimate totals are calculated">
                 {errors.lines && <p className="form-hint bom-form-error"><AlertTriangle aria-hidden="true" /> {errors.lines}</p>}
                 <div className="bom-cost-lines" role="table" aria-label="Cost estimate lines">
                   <div className="bom-cost-line is-head" role="row">
@@ -273,8 +286,7 @@ export default function CostEstimateFormPage() {
                   <div className="form-grid-full"><Textarea id="estimate-assumptions" label="Estimation Assumptions" rows={3} value={form.assumptions} placeholder="Batch size, make/buy basis, rates referenced, exclusions" onChange={(event) => setField('assumptions', event.target.value)} /></div>
                   <div className="form-grid-full"><Textarea id="estimate-notes" label="Notes" rows={3} value={form.notes} placeholder="Any additional context for reviewers" onChange={(event) => setField('notes', event.target.value)} /></div>
                 </div>
-              </div>
-            </section>
+              </CollapsibleFormSection>
           </div>
 
           <aside className="mech-form-aside">
