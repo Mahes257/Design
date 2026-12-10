@@ -49,6 +49,7 @@ function initialForm() {
     finalApprovalId: '',
     owner: APP_USER.name,
     targetDate: TODAY,
+    actualHandoverDate: '',
     notes: '',
     sourceReviewId: '',
     sourceReleaseId: '',
@@ -453,7 +454,13 @@ export default function NewHandoverPage() {
               onChange={(event) => update({ targetDate: event.target.value })}
               required
             />
-            <Input label="Actual handover date" id="handover-actual" value={form.actualHandoverDate ? formatHandoverDate(form.actualHandoverDate) : ''} readOnly placeholder="Not recorded" hint="Only populated when an actual handover is recorded." />
+            <Input
+              label="Actual handover date"
+              id="handover-actual"
+              type="date"
+              value={form.actualHandoverDate || ''}
+              onChange={(event) => update({ actualHandoverDate: event.target.value })}
+            />
           </div>
           {prefill && (
             <p className="dh-form-source-note">

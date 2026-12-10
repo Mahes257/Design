@@ -1,26 +1,42 @@
 import { useMemo } from 'react';
-import { BarChart3, CalendarDays, FileText, Layers, PackageOpen, Wrench } from 'lucide-react';
-import { BarList, DonutChart } from '../../components/dashboard/Charts';
+import {
+  AlertTriangle,
+  Box,
+  CheckCircle2,
+  ClipboardCheck,
+  Clock,
+  FileText,
+  Folder,
+  Layers,
+  PenTool,
+  Wrench,
+} from 'lucide-react';
 import {
   applyReportFilters,
   formatReportCurrency,
   formatReportDate,
-  formatReportMonth,
   formatReportNumber,
   seriesFromCounts,
   statusSeries,
 } from '../../data/reportingAnalyticsData';
-import { StackedBarChart } from './ReportCharts';
+import { AnimatedBars, AnimatedDonut, AnimatedHBars, AnimatedLineChart } from './DashboardCharts';
+import { ProgressBars } from './ReportCharts';
 import {
   DataNote,
   MissingValue,
   ReferenceLink,
   ReportCard,
   ReportEmpty,
-  ReportKpis,
-  ReportTable,
   StatusCell,
 } from './ReportUi';
+import {
+  ReportDrill,
+  ReportKpiGrid,
+  ReportSectionHead,
+  monthlyBuckets,
+  sumBy,
+  useReportDrill,
+} from './ReportVisuals';
 
 function countRows(rows, accessor) {
   const counts = new Map();
@@ -50,11 +66,35 @@ function useProjectRows(model, filters) {
   );
 }
 
-export function ProjectProgressTab({ model, filters }) {
+const PROJECT_ACCESSORS = {
+  status: (row) => row.status,
+  department: (row) => row.department,
+  delay: (row) => row.delayStatus,
+  month: (row) => String(row.startDate || '').slice(0, 7),
+};
+
+export function ProjectProgressTab({ model, filters, onNavigate }) {
   const rows = useProjectRows(model, filters);
-  const monthCounts = countRows(rows, (row) => formatReportMonth(row.startDate?.slice(0, 7)));
+  const { drill, drillRows, open, clear } = useReportDrill(rows, PROJECT_ACCESSORS);
+
   const statusData = statusSeries(rows, 'status');
   const departmentData = countRows(rows, 'department');
+  const monthData = monthlyBuckets(rows, 'startDate');
+  const progressRows = rows
+    .filter((row) => row.recordedProgress != null && Number.isFinite(Number(row.recordedProgress)))
+    .sort((left, right) => Number(right.recordedProgress) - Number(left.recordedProgress))
+    .slice(0, 8)
+    .map((row) => ({
+      key: row.projectId,
+      label: row.projectName || row.projectId,
+      value: Number(row.recordedProgress),
+      color: Number(row.recordedProgress) >= 75 ? '#075E54' : Number(row.recordedProgress) >= 40 ? '#0891B2' : '#D97706',
+      meta: `${row.projectId} · ${row.status}`,
+    }));
+
+  const activeCount = rows.filter((row) => !['Completed', 'Cancelled'].includes(row.status)).length;
+  const completedCount = rows.filter((row) => row.status === 'Completed').length;
+  const delayedCount = rows.filter((row) => row.delayStatus === 'Delayed').length;
 
   const columns = [
     {
@@ -103,50 +143,96 @@ export function ProjectProgressTab({ model, filters }) {
   ];
 
   return (
-    <>
-      <ReportKpis
+    <div className="rdash">
+      <ReportKpiGrid
         items={[
-          { label: 'Projects in scope', value: formatReportNumber(rows.length), sub: 'Current filtered records' },
-          { label: 'Active', value: formatReportNumber(rows.filter((row) => !['Completed', 'Cancelled'].includes(row.status)).length), sub: 'Not Completed / Cancelled' },
-          { label: 'Completed', value: formatReportNumber(rows.filter((row) => row.status === 'Completed').length), sub: 'Recorded status' },
-          { label: 'Delayed', value: formatReportNumber(rows.filter((row) => row.delayStatus === 'Delayed').length), sub: 'Recorded delayed flag', tone: 'red' },
-          { label: 'With handover', value: formatReportNumber(rows.filter((row) => row.handoverStatus !== 'No handover').length), sub: 'Any handover record' },
+          { key: 'scope', label: 'Projects in scope', value: rows.length, sub: 'Current filtered records', icon: Folder, tone: 'teal', onClick: () => clear() },
+          { key: 'active', label: 'Active projects', value: activeCount, sub: 'Not Completed / Cancelled', icon: Clock, tone: 'blue' },
+          { key: 'completed', label: 'Completed', value: completedCount, sub: 'Recorded status', icon: CheckCircle2, tone: 'emerald', onClick: () => open('status', 'Completed') },
+          { key: 'delayed', label: 'Delayed', value: delayedCount, sub: 'Recorded delayed flag', icon: AlertTriangle, tone: 'red', onClick: () => open('delay', 'Delayed') },
+          { key: 'handover', label: 'With handover', value: rows.filter((row) => row.handoverStatus !== 'No handover').length, sub: 'Any handover record', icon: ClipboardCheck, tone: 'purple' },
         ]}
       />
 
-      <div className="insight-analytics-grid report-analytics-grid">
-        <ReportCard title="Project status distribution" subtitle="Filtered project records by their stored status.">
-          {statusData.length ? (
-            <DonutChart data={statusData} centerValue={rows.length} centerLabel="Projects" formatValue={formatReportNumber} ariaLabel="Filtered project status" />
-          ) : <ReportEmpty />}
-        </ReportCard>
-        <ReportCard title="Project starts by month" subtitle="Recorded project start dates only; no activity is inferred.">
-          {monthCounts.length ? (
-            <BarList data={monthCounts} formatValue={formatReportNumber} ariaLabel="Project starts by month" />
-          ) : <ReportEmpty />}
-        </ReportCard>
-        <ReportCard title="Projects by department" subtitle="Engineering department stored on each project." wide>
-          {departmentData.length ? (
-            <BarList data={departmentData} formatValue={formatReportNumber} ariaLabel="Projects by department" />
-          ) : <ReportEmpty />}
-        </ReportCard>
-      </div>
+      <section className="rdash-section" aria-label="Project progress analytics">
+        <ReportSectionHead title="Project progress analytics" note="Status mix, start months, department spread and recorded progress. Click a segment to see the records." />
+        <div className="rdash-grid rdash-grid-3">
+          <ReportCard className="rdash-card" title="Project status" subtitle="Filtered project records by stored status.">
+            {statusData.length ? (
+              <AnimatedDonut
+                data={statusData}
+                centerLabel="Projects"
+                ariaLabel="Filtered project status"
+                onSelect={(item) => open('status', item.label)}
+              />
+            ) : <ReportEmpty />}
+          </ReportCard>
 
-      <ReportTable
+          <ReportCard className="rdash-card" title="Projects by department" subtitle="Engineering department stored on each project.">
+            {departmentData.length ? (
+              <AnimatedDonut
+                data={departmentData}
+                centerLabel="Projects"
+                ariaLabel="Projects by department"
+                onSelect={(item) => open('department', item.label)}
+              />
+            ) : <ReportEmpty />}
+          </ReportCard>
+
+          <ReportCard className="rdash-card" title="Recorded completion" subtitle="Progress values already stored on the project record. Missing values stay blank.">
+            {progressRows.length ? (
+              <ProgressBars data={progressRows} ariaLabel="Recorded project completion" />
+            ) : (
+              <ReportEmpty title="No recorded progress" message="No project in this scope has a recorded progress value." />
+            )}
+          </ReportCard>
+
+          <ReportCard className="rdash-card rdash-card-wide" title="Project starts by month" subtitle="Recorded project start dates only; no activity is inferred.">
+            {monthData.length ? (
+              <AnimatedBars
+                data={monthData}
+                ariaLabel="Project starts by month"
+                onSelect={(item) => open('month', item.raw, item.label)}
+              />
+            ) : <ReportEmpty />}
+          </ReportCard>
+
+          <ReportCard className="rdash-card" title="Planned versus actual" subtitle="Actual completion dates are absent in the retained project records; only recorded progress is shown.">
+            <div className="rrep-note">
+              <strong>{rows.filter((row) => row.actualCompletionDate).length} project(s) with an actual completion date</strong>
+              <p>Nothing is inferred from the target date. Open the records to see the stored dates.</p>
+              <button type="button" className="rrep-link" onClick={() => onNavigate('workload-delay')}>
+                Open workload and delay report
+              </button>
+            </div>
+          </ReportCard>
+        </div>
+      </section>
+
+      <ReportDrill
         title="Project progress report"
         subtitle="Source: Module 02 project records joined to design, BOM, drawing, approval and handover records."
         columns={columns}
-        rows={rows}
+        rows={drillRows}
         filename="module14-project-progress.csv"
         ariaLabel="Project progress report"
+        filterLabel={drill?.label}
+        onClearFilter={clear}
       />
 
       <DataNote>
         Current engineering stage is a read-only display of the latest available review stage, release or design state. Recorded progress is the value already stored on the project; it is not recalculated by this report. Actual completion dates are not present in the retained project records and are shown as Not recorded.
       </DataNote>
-    </>
+    </div>
   );
 }
+
+const DESIGN_ACCESSORS = {
+  status: (row) => row.status,
+  category: (row) => row.category,
+  department: (row) => row.department,
+  month: (row) => String(row.created || '').slice(0, 7),
+};
 
 export function DesignStatusTab({ model, filters }) {
   const rows = useMemo(
@@ -161,9 +247,19 @@ export function DesignStatusTab({ model, filters }) {
     }),
     [model.designs, filters],
   );
+  const { drill, drillRows, open, clear } = useReportDrill(rows, DESIGN_ACCESSORS);
+
   const statusData = statusSeries(rows, 'status');
-  const projectData = countRows(rows, 'projectName');
+  const categoryData = countRows(rows, 'category');
   const departmentData = countRows(rows, 'department');
+  const monthData = monthlyBuckets(rows, 'created');
+  const trendRows = monthData.map((bucket) => ({
+    key: bucket.key,
+    label: bucket.label,
+    values: [bucket.value],
+    meta: `${bucket.value} design registration${bucket.value === 1 ? '' : 's'}`,
+  }));
+
   const designIds = new Set(rows.map((row) => row.id));
   const revisions = model.designRevisions
     .filter((row) => designIds.has(row.designId))
@@ -205,55 +301,108 @@ export function DesignStatusTab({ model, filters }) {
   ];
 
   return (
-    <>
-      <ReportKpis
+    <div className="rdash">
+      <ReportKpiGrid
         items={[
-          { label: 'Designs in scope', value: formatReportNumber(rows.length), sub: 'Filtered design records' },
-          { label: 'Under review', value: formatReportNumber(rows.filter((row) => row.status === 'Under Review').length), sub: 'Design status Under Review', tone: 'purple' },
-          { label: 'Approved / released', value: formatReportNumber(rows.filter((row) => ['Approved', 'Released'].includes(row.status)).length), sub: 'Design status' },
-          { label: 'Requires revision', value: formatReportNumber(rows.filter((row) => ['Changes Requested', 'Revision Required', 'Rejected'].includes(row.status)).length), sub: 'Changes requested / revision required / rejected', tone: 'red' },
-          { label: 'Controlled releases', value: formatReportNumber(rows.filter((row) => row.isReleased).length), sub: 'Release record or Released status' },
-          { label: 'Pending review links', value: formatReportNumber(rows.filter((row) => row.reviewStatus === 'No review record').length), sub: 'No matching review record' },
+          { key: 'scope', label: 'Designs in scope', value: rows.length, sub: 'Filtered design records', icon: Layers, tone: 'teal', onClick: clear },
+          { key: 'draft', label: 'Draft designs', value: rows.filter((row) => row.status === 'Draft').length, sub: 'Design status Draft', icon: FileText, tone: 'sky', onClick: () => open('status', 'Draft') },
+          { key: 'progress', label: 'In progress', value: rows.filter((row) => ['In Design', 'Design In Progress'].includes(row.status)).length, sub: 'In Design / Design In Progress', icon: PenTool, tone: 'blue', onClick: () => open('status', 'In Design') },
+          { key: 'review', label: 'Under review', value: rows.filter((row) => row.status === 'Under Review').length, sub: 'Design status Under Review', icon: Clock, tone: 'purple', onClick: () => open('status', 'Under Review') },
+          { key: 'approved', label: 'Approved designs', value: rows.filter((row) => row.status === 'Approved').length, sub: 'Design status Approved', icon: CheckCircle2, tone: 'emerald', onClick: () => open('status', 'Approved') },
+          { key: 'released', label: 'Released / completed', value: rows.filter((row) => ['Released', 'Completed'].includes(row.status)).length, sub: 'Released or Completed', icon: ClipboardCheck, tone: 'teal', onClick: () => open('status', 'Released') },
+          { key: 'changes', label: 'Requires revision', value: rows.filter((row) => ['Changes Requested', 'Revision Required', 'Rejected'].includes(row.status)).length, sub: 'Changes requested / revision required / rejected', icon: AlertTriangle, tone: 'red' },
         ]}
       />
 
-      <div className="insight-analytics-grid report-analytics-grid">
-        <ReportCard title="Designs by status" subtitle="Mechanical design statuses in the current filtered scope.">
-          {statusData.length ? <DonutChart data={statusData} centerValue={rows.length} centerLabel="Designs" formatValue={formatReportNumber} ariaLabel="Designs by status" /> : <ReportEmpty />}
-        </ReportCard>
-        <ReportCard title="Designs by project" subtitle="Actual design counts grouped by linked project.">
-          {projectData.length ? <BarList data={projectData} formatValue={formatReportNumber} ariaLabel="Designs by project" /> : <ReportEmpty />}
-        </ReportCard>
-        <ReportCard title="Designs by department" subtitle="Design domain recorded on the design record." wide>
-          {departmentData.length ? <BarList data={departmentData} formatValue={formatReportNumber} ariaLabel="Designs by department" /> : <ReportEmpty />}
-        </ReportCard>
-      </div>
+      <section className="rdash-section" aria-label="Design status analytics">
+        <ReportSectionHead title="Design status analytics" note="Status, category, department and creation months from the filtered design records." />
+        <div className="rdash-grid rdash-grid-3">
+          <ReportCard className="rdash-card" title="Design status" subtitle="Mechanical design statuses in the current scope.">
+            {statusData.length ? (
+              <AnimatedDonut
+                data={statusData}
+                centerLabel="Designs"
+                ariaLabel="Designs by status"
+                onSelect={(item) => open('status', item.label)}
+              />
+            ) : <ReportEmpty />}
+          </ReportCard>
 
-      <ReportTable
+          <ReportCard className="rdash-card" title="Design category" subtitle="Category recorded on the design record.">
+            {categoryData.length ? (
+              <AnimatedHBars
+                data={categoryData.slice(0, 8)}
+                ariaLabel="Designs by category"
+                onSelect={(item) => open('category', item.label)}
+              />
+            ) : <ReportEmpty />}
+          </ReportCard>
+
+          <ReportCard className="rdash-card" title="Designs by department" subtitle="Design domain recorded on each design.">
+            {departmentData.length ? (
+              <AnimatedDonut
+                data={departmentData}
+                centerLabel="Designs"
+                ariaLabel="Designs by department"
+                onSelect={(item) => open('department', item.label)}
+              />
+            ) : <ReportEmpty />}
+          </ReportCard>
+
+          <ReportCard className="rdash-card rdash-card-wide" title="Design activity trend" subtitle="Designs by their recorded creation month. Months without records are not padded.">
+            {trendRows.length ? (
+              <AnimatedLineChart
+                rows={trendRows}
+                series={[{ key: 'designs', label: 'Design registrations', color: '#075E54' }]}
+                ariaLabel="Design registrations by month"
+              />
+            ) : <ReportEmpty />}
+          </ReportCard>
+        </div>
+      </section>
+
+      <ReportDrill
         title="Design status report"
         subtitle="Source: Module 05 mechanical designs joined to Module 09 BOM, Module 10 CAD/drawings and Module 11 reviews."
         columns={columns}
-        rows={rows}
+        rows={drillRows}
         filename="module14-design-status.csv"
         ariaLabel="Design status report"
+        filterLabel={drill?.label}
+        onClearFilter={clear}
       />
 
-      <ReportTable
+      <ReportDrill
         title="Design revision history"
         subtitle="Actual revision entries stored on the filtered design records. A revision shown here is not automatically a release."
         columns={revisionColumns}
         rows={revisions}
         filename="module14-design-revision-history.csv"
-        getRowId={(row) => row.rowKey}
         ariaLabel="Design revision history"
+        getRowId={(row) => row.rowKey}
       />
 
       <DataNote>
         Release status is “Released” only where a controlled release record exists or the source design record already has Released status. Approval and review states use the matching Module 11 review; no approval is inferred from a design status.
       </DataNote>
-    </>
+    </div>
   );
 }
+
+const CAD_ACCESSORS = {
+  format: (row) => row.fileType,
+  revision: (row) => row.revision,
+  category: (row) => row.classification,
+  department: (row) => row.department,
+  month: (row) => String(row.uploadedAt || '').slice(0, 7),
+};
+
+const DRAWING_ACCESSORS = {
+  status: (row) => row.approvalStatus,
+  revision: (row) => row.revision,
+  department: (row) => row.department,
+  month: (row) => String(row.drawingDate || '').slice(0, 7),
+};
 
 export function CadDrawingTab({ model, filters }) {
   const cadRows = useMemo(
@@ -280,10 +429,27 @@ export function CadDrawingTab({ model, filters }) {
     [model.drawings, filters],
   );
 
+  const cadDrill = useReportDrill(cadRows, CAD_ACCESSORS);
+  const drawingDrill = useReportDrill(drawingRows, DRAWING_ACCESSORS);
+
   const formatData = countRows(cadRows, 'fileType');
   const drawingStatus = statusSeries(drawingRows, 'approvalStatus');
   const cadRevision = countRows(cadRows, 'revision');
-  const drawingRevision = countRows(drawingRows, 'revision');
+  const cadMonths = monthlyBuckets(cadRows, 'uploadedAt');
+  const drawingMonths = monthlyBuckets(drawingRows, 'drawingDate');
+  const monthKeys = [...new Set([...cadMonths.map((row) => row.key), ...drawingMonths.map((row) => row.key)])].sort();
+  const activityRows = monthKeys.map((month) => ({
+    key: month,
+    label: cadMonths.find((row) => row.key === month)?.label || drawingMonths.find((row) => row.key === month)?.label || month,
+    values: [
+      cadMonths.find((row) => row.key === month)?.value || 0,
+      drawingMonths.find((row) => row.key === month)?.value || 0,
+    ],
+  }));
+
+  const pendingRevision = drawingRows.filter((row) => ['Changes Requested', 'Under Review', 'Submitted'].includes(row.approvalStatus)).length;
+  const superseded = drawingRows.filter((row) => row.approvalStatus === 'Superseded').length;
+  const released = drawingRows.filter((row) => row.releaseStatus === 'Released').length;
 
   const cadColumns = [
     { key: 'id', label: 'CAD file', render: (row) => <ReferenceLink to={`/cad-management/repository?file=${row.id}`}>{row.id}</ReferenceLink> },
@@ -319,57 +485,105 @@ export function CadDrawingTab({ model, filters }) {
   ];
 
   return (
-    <>
-      <ReportKpis
+    <div className="rdash">
+      <ReportKpiGrid
         items={[
-          { label: 'CAD files', value: formatReportNumber(cadRows.length), sub: 'Registered files in filtered scope' },
-          { label: '2D classified', value: formatReportNumber(cadRows.filter((row) => row.classification === '2D drawing').length), sub: 'Recorded category, not drawing validation' },
-          { label: '3D / model classified', value: formatReportNumber(cadRows.filter((row) => row.classification === '3D / model').length), sub: 'Recorded category, not CAD validity' },
-          { label: 'Drawings', value: formatReportNumber(drawingRows.length), sub: 'Drawing register records' },
-          { label: 'Released drawings', value: formatReportNumber(drawingRows.filter((row) => row.releaseStatus === 'Released').length), sub: 'Release status in drawing record' },
-          { label: 'Drawings without CAD link', value: formatReportNumber(drawingRows.filter((row) => !row.linkedFiles.length).length), sub: 'No linked CAD file ID', tone: drawingRows.some((row) => !row.linkedFiles.length) ? 'red' : 'emerald' },
+          { key: 'cad', label: 'Total CAD files', value: cadRows.length, sub: 'Registered files in filtered scope', icon: Box, tone: 'teal', onClick: cadDrill.clear },
+          { key: 'drawings', label: 'Total drawings', value: drawingRows.length, sub: 'Drawing register records', icon: FileText, tone: 'blue', onClick: drawingDrill.clear },
+          { key: 'released', label: 'Released drawings', value: released, sub: 'Release status in drawing record', icon: CheckCircle2, tone: 'emerald', onClick: () => drawingDrill.open('status', 'Released') },
+          { key: 'pending', label: 'Pending revisions', value: pendingRevision, sub: 'Submitted / under review / changes requested', icon: Clock, tone: 'amber', onClick: () => drawingDrill.open('status', 'Under Review') },
+          { key: 'superseded', label: 'Superseded records', value: superseded, sub: 'Drawing approval status Superseded', icon: AlertTriangle, tone: 'purple', onClick: () => drawingDrill.open('status', 'Superseded') },
+          { key: 'nolink', label: 'Drawings without CAD link', value: drawingRows.filter((row) => !row.linkedFiles.length).length, sub: 'No linked CAD file ID', icon: Wrench, tone: 'red' },
         ]}
       />
 
-      <div className="insight-analytics-grid report-analytics-grid">
-        <ReportCard title="CAD file formats" subtitle="Actual recorded file formats. Classification reflects the source category, not a validity check.">
-          {formatData.length ? <DonutChart data={formatData} centerValue={cadRows.length} centerLabel="CAD files" formatValue={formatReportNumber} ariaLabel="CAD file formats" /> : <ReportEmpty />}
-        </ReportCard>
-        <ReportCard title="Drawing approval status" subtitle="Drawing register approval status in the current filtered view.">
-          {drawingStatus.length ? <BarList data={drawingStatus} formatValue={formatReportNumber} ariaLabel="Drawing approval status" /> : <ReportEmpty />}
-        </ReportCard>
-        <ReportCard title="CAD revision summary" subtitle="Files by revision identifier. Revision presence does not imply release.">
-          {cadRevision.length ? <BarList data={cadRevision} formatValue={formatReportNumber} ariaLabel="CAD revision summary" /> : <ReportEmpty />}
-        </ReportCard>
-        <ReportCard title="Drawing revision summary" subtitle="Drawing records by revision identifier.">
-          {drawingRevision.length ? <BarList data={drawingRevision} formatValue={formatReportNumber} ariaLabel="Drawing revision summary" /> : <ReportEmpty />}
-        </ReportCard>
-      </div>
+      <section className="rdash-section" aria-label="CAD and drawing analytics">
+        <ReportSectionHead title="CAD and drawing analytics" note="Formats, drawing approval, revisions and monthly activity from the CAD repository and drawing register." />
+        <div className="rdash-grid rdash-grid-3">
+          <ReportCard className="rdash-card" title="CAD file formats" subtitle="Actual recorded formats on the CAD files.">
+            {formatData.length ? (
+              <AnimatedDonut
+                data={formatData}
+                centerLabel="CAD files"
+                ariaLabel="CAD file formats"
+                onSelect={(item) => cadDrill.open('format', item.label)}
+              />
+            ) : <ReportEmpty />}
+          </ReportCard>
 
-      <ReportTable
+          <ReportCard className="rdash-card" title="Drawing approval status" subtitle="Drawing register approval status in the current view.">
+            {drawingStatus.length ? (
+              <AnimatedDonut
+                data={drawingStatus}
+                centerLabel="Drawings"
+                ariaLabel="Drawing approval status"
+                onSelect={(item) => drawingDrill.open('status', item.label)}
+              />
+            ) : <ReportEmpty />}
+          </ReportCard>
+
+          <ReportCard className="rdash-card" title="CAD revision summary" subtitle="Files by revision identifier. Revision presence does not imply release.">
+            {cadRevision.length ? (
+              <AnimatedDonut
+                data={cadRevision}
+                centerLabel="Files"
+                ariaLabel="CAD revision summary"
+                onSelect={(item) => cadDrill.open('revision', item.label)}
+              />
+            ) : <ReportEmpty />}
+          </ReportCard>
+
+          <ReportCard className="rdash-card rdash-card-wide" title="Monthly CAD and drawing activity" subtitle="CAD uploads and issued drawings by recorded month.">
+            {activityRows.length ? (
+              <AnimatedLineChart
+                rows={activityRows}
+                series={[
+                  { key: 'uploads', label: 'CAD uploads', color: '#075E54' },
+                  { key: 'drawings', label: 'Drawings issued', color: '#7C3AED' },
+                ]}
+                ariaLabel="Monthly CAD and drawing activity"
+              />
+            ) : <ReportEmpty />}
+          </ReportCard>
+        </div>
+      </section>
+
+      <ReportDrill
         title="CAD file report"
         subtitle="Source: Module 10 CAD repository. File linking is resolved through actual drawing CAD-file references."
         columns={cadColumns}
-        rows={cadRows}
+        rows={cadDrill.drillRows}
         filename="module14-cad-files.csv"
         ariaLabel="CAD file report"
+        filterLabel={cadDrill.drill?.label}
+        onClearFilter={cadDrill.clear}
       />
 
-      <ReportTable
+      <ReportDrill
         title="Drawing register report"
         subtitle="Source: Module 10 drawing register, including revision, approval and release states."
         columns={drawingColumns}
-        rows={drawingRows}
+        rows={drawingDrill.drillRows}
         filename="module14-drawings.csv"
         ariaLabel="Drawing register report"
+        filterLabel={drawingDrill.drill?.label}
+        onClearFilter={drawingDrill.clear}
       />
 
       <DataNote>
         A file is classified from its recorded repository category. The application does not validate that every uploaded file is a usable CAD model. “No drawing reference” means no drawing record currently contains that CAD file ID; “No linked CAD file” means a drawing has no CAD file IDs.
       </DataNote>
-    </>
+    </div>
   );
 }
+
+const BOM_ACCESSORS = {
+  status: (row) => row.status,
+  revision: (row) => row.revision,
+  department: (row) => row.department,
+  project: (row) => row.projectName,
+  month: (row) => String(row.date || '').slice(0, 7),
+};
 
 export function BomCostTab({ model, filters }) {
   const rows = useMemo(
@@ -382,6 +596,8 @@ export function BomCostTab({ model, filters }) {
     }),
     [model.boms, filters],
   );
+  const { drill, drillRows, open, clear } = useReportDrill(rows, BOM_ACCESSORS);
+
   const bomIds = new Set(rows.map((row) => row.id));
   const itemRows = useMemo(
     () => applyReportFilters(model.bomItems, filters, {
@@ -394,10 +610,15 @@ export function BomCostTab({ model, filters }) {
   );
   const materialRows = model.bomMaterials.filter((row) => bomIds.has(row.bomId));
   const statusData = statusSeries(rows, 'status');
-  const costData = countRows(rows.filter((row) => row.totalCost != null), (row) => `${row.projectId} · ${row.projectName}`)
-    .map((item) => ({ ...item, value: rows.filter((row) => `${row.projectId} · ${row.projectName}` === item.label).reduce((sum, row) => sum + (row.totalCost || 0), 0) }))
-    .sort((left, right) => right.value - left.value);
   const estimatedRows = rows.filter((row) => row.estimate);
+  const costByProject = sumBy(rows, 'projectName', 'totalCost').slice(0, 8);
+  const materialCost = materialRows.reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
+  const manufacturingCost = rows.reduce((sum, row) => sum + (Number(row.manufacturingCost) || 0), 0);
+  const compositionData = [
+    { key: 'material', label: 'Material cost', value: materialCost, color: '#075E54' },
+    { key: 'manufacturing', label: 'Manufacturing cost', value: manufacturingCost, color: '#0891B2' },
+  ].filter((row) => row.value > 0);
+  const quantityByMaterial = sumBy(materialRows, 'materialCode', 'quantity').slice(0, 8);
 
   const columns = [
     { key: 'id', label: 'BOM number', render: (row) => <ReferenceLink to={`/bom-cost/bom/${row.id}`}>{row.id}</ReferenceLink> },
@@ -446,87 +667,111 @@ export function BomCostTab({ model, filters }) {
     { key: 'partNumbers', label: 'Part references', render: (row) => row.partNumbers.join(', ') || <MissingValue /> },
   ];
 
+  const totalCost = estimatedRows.reduce((sum, row) => sum + (row.totalCost || 0), 0);
+
   return (
-    <>
-      <ReportKpis
+    <div className="rdash">
+      <ReportKpiGrid
         items={[
-          { label: 'BOM records', value: formatReportNumber(rows.length), sub: 'Filtered BOM records' },
-          { label: 'Released BOMs', value: formatReportNumber(rows.filter((row) => row.status === 'Released').length), sub: 'Recorded BOM status' },
-          { label: 'BOM items', value: formatReportNumber(itemRows.length), sub: 'Actual item rows in filtered BOMs' },
-          { label: 'Structurally complete', value: formatReportNumber(rows.filter((row) => !row.completenessNotes.length).length), sub: 'Project, design, revision and item fields present' },
-          { label: 'Estimated BOMs', value: formatReportNumber(estimatedRows.length), sub: 'Cost estimate record exists' },
-          { label: 'Recorded cost total', value: formatReportCurrency(estimatedRows.reduce((sum, row) => sum + (row.totalCost || 0), 0)), sub: 'Only actual estimate totals' },
-          { label: 'BOMs without cost', value: formatReportNumber(rows.length - estimatedRows.length), sub: 'Missing cost is not zero', tone: rows.length - estimatedRows.length ? 'red' : 'emerald' },
+          { key: 'boms', label: 'BOM records', value: rows.length, sub: 'Filtered BOM records', icon: FileText, tone: 'teal', onClick: clear },
+          { key: 'items', label: 'BOM items', value: itemRows.length, sub: 'Actual item rows in filtered BOMs', icon: Box, tone: 'blue' },
+          {
+            key: 'cost',
+            label: 'Recorded cost total',
+            value: totalCost,
+            format: formatReportCurrency,
+            sub: 'Only actual estimate totals',
+            icon: ClipboardCheck,
+            tone: 'emerald',
+          },
+          { key: 'estimated', label: 'Estimated BOMs', value: estimatedRows.length, sub: 'Cost estimate record exists', icon: CheckCircle2, tone: 'sky' },
+          { key: 'released', label: 'Released BOMs', value: rows.filter((row) => row.status === 'Released').length, sub: 'Recorded BOM status', icon: ClipboardCheck, tone: 'purple' },
+          { key: 'missing', label: 'BOMs without cost', value: rows.length - estimatedRows.length, sub: 'Missing cost is not zero', icon: AlertTriangle, tone: 'amber' },
         ]}
       />
 
-      <div className="insight-analytics-grid report-analytics-grid">
-        <ReportCard title="BOM status distribution" subtitle="BOM statuses from Module 09.">
-          {statusData.length ? <DonutChart data={statusData} centerValue={rows.length} centerLabel="BOMs" formatValue={formatReportNumber} ariaLabel="BOM status distribution" /> : <ReportEmpty />}
-        </ReportCard>
-        <ReportCard title="Recorded cost by project" subtitle="Sum of actual cost-estimate totals. Missing estimates are excluded, not treated as zero.">
-          {costData.length ? <BarList data={costData} formatValue={formatReportCurrency} ariaLabel="Recorded cost by project" /> : <ReportEmpty title="No recorded cost estimates" message="No BOM in the current filters has a recorded total cost." />}
-        </ReportCard>
-        <ReportCard title="Cost estimate records" subtitle="Actual estimate status for the filtered BOMs." wide>
-          {estimatedRows.length ? (
-            <div className="report-mini-table-list">
-              {estimatedRows.map((row) => (
-                <div key={row.id}>
-                  <strong>{row.id}</strong>
-                  <span>{row.estimate?.id || 'Estimate'} · {row.costStatus}</span>
-                  <b>{formatReportCurrency(row.totalCost)}</b>
-                </div>
-              ))}
-            </div>
-          ) : <ReportEmpty title="No cost estimates" message="No matching BOM has a cost estimate." />}
-        </ReportCard>
-      </div>
+      <section className="rdash-section" aria-label="BOM and cost analytics">
+        <ReportSectionHead title="BOM and cost analytics" note="BOM status, recorded estimate totals, material cost and material quantities from the filtered records." />
+        <div className="rdash-grid rdash-grid-3">
+          <ReportCard className="rdash-card" title="BOM status" subtitle="BOM statuses from Module 09.">
+            {statusData.length ? (
+              <AnimatedDonut
+                data={statusData}
+                centerLabel="BOMs"
+                ariaLabel="BOM status distribution"
+                onSelect={(item) => open('status', item.label)}
+              />
+            ) : <ReportEmpty />}
+          </ReportCard>
 
-      <ReportTable
+          <ReportCard className="rdash-card" title="Cost category breakdown" subtitle="Material lines versus recorded manufacturing cost. Missing values are excluded, not treated as zero.">
+            {compositionData.length ? (
+              <AnimatedDonut
+                data={compositionData}
+                centerLabel="Cost"
+                ariaLabel="Cost category breakdown"
+                formatValue={formatReportCurrency}
+              />
+            ) : <ReportEmpty title="No recorded cost" message="No material amount or manufacturing cost is recorded in this scope." />}
+          </ReportCard>
+
+          <ReportCard className="rdash-card" title="Recorded cost by project" subtitle="Sum of actual cost-estimate totals per project.">
+            {costByProject.length ? (
+              <AnimatedBars
+                data={costByProject}
+                ariaLabel="Recorded cost by project"
+                formatValue={formatReportCurrency}
+                axisWidth={58}
+                onSelect={(item) => open('project', item.label)}
+              />
+            ) : <ReportEmpty title="No recorded cost estimates" message="No BOM in the current filters has a recorded total cost." />}
+          </ReportCard>
+
+          <ReportCard className="rdash-card rdash-card-wide" title="Material quantity distribution" subtitle="Summed material quantities from recorded BOM material lines.">
+            {quantityByMaterial.length ? (
+              <AnimatedBars
+                data={quantityByMaterial}
+                ariaLabel="Material quantity distribution"
+              />
+            ) : <ReportEmpty title="No material quantities" message="No BOM material line records a quantity in this scope." />}
+          </ReportCard>
+        </div>
+      </section>
+
+      <ReportDrill
         title="BOM and cost summary"
         subtitle="Source: Module 09 BOM records and their recorded cost estimates. Costs are not recalculated from missing item prices."
         columns={columns}
-        rows={rows}
+        rows={drillRows}
         filename="module14-bom-cost-summary.csv"
         ariaLabel="BOM and cost summary"
+        filterLabel={drill?.label}
+        onClearFilter={clear}
       />
 
-      <ReportTable
+      <ReportDrill
         title="BOM item detail"
         subtitle="Part, assembly, material, quantity and unit cost actually recorded on BOM lines."
         columns={itemColumns}
         rows={itemRows}
         filename="module14-bom-items.csv"
-        getRowId={(row) => row.rowKey}
         ariaLabel="BOM item detail"
+        getRowId={(row) => row.rowKey}
       />
 
-      <div className="insight-analytics-grid report-analytics-grid">
-        <ReportCard title="Cost comparison between revisions" subtitle="Only BOMs with more than one recorded estimate can be compared." wide>
-          {rows.some((row) => row.estimates.length > 1) ? (
-            <ReportEmpty title="Revision comparison available below the BOM estimate limit" message="No comparison algorithm is used beyond recorded estimate totals." />
-          ) : (
-            <ReportEmpty
-              title="No multi-revision cost comparison available"
-              message="Each retained BOM has zero or one cost estimate record. A meaningful revision-to-revision cost comparison cannot be produced from unavailable estimates."
-            />
-          )}
-        </ReportCard>
-      </div>
-
-      <ReportTable
+      <ReportDrill
         title="Material-wise summary"
         subtitle="Aggregated BOM material lines. Rates and amounts remain blank where the source rate is missing."
         columns={materialColumns}
         rows={materialRows}
         filename="module14-bom-materials.csv"
-        getRowId={(row) => row.rowKey}
         ariaLabel="Material-wise BOM summary"
+        getRowId={(row) => row.rowKey}
       />
 
       <DataNote>
-        Unit costs of zero are shown as Not recorded because the source record uses zero as an unpopulated value. Total BOM costs come only from actual estimate totalCost fields. The report never multiplies missing quantities or prices to manufacture a cost.
+        Unit costs of zero are shown as Not recorded because the source record uses zero as an unpopulated value. Total BOM costs come only from actual estimate totalCost fields. The report never multiplies missing quantities or prices to manufacture a cost. Each retained BOM has zero or one cost estimate record, so a revision-to-revision cost comparison cannot be produced.
       </DataNote>
-    </>
+    </div>
   );
 }

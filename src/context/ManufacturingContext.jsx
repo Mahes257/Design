@@ -3,7 +3,9 @@ import {
   INSPECTION_REQUIREMENTS,
   MANUFACTURING_DEFINITIONS,
   PROCESS_PLANS,
+  RECORD_STATUSES,
   TODAY,
+  isEditable,
   nextMfgId,
   nextRevision,
   packageReadiness,
@@ -48,6 +50,28 @@ const LEGACY_STATUS_MAP = {
 
 function migrateStatus(status) {
   return LEGACY_STATUS_MAP[status] || status;
+}
+
+function cleanStatusName(name) {
+  return String(name ?? '').trim().replace(/\s+/g, ' ');
+}
+
+/**
+ * Custom status options typed by the user. Built-in workflow statuses are not
+ * stored here, and a name is kept only once even if casing or spacing differs.
+ */
+function normalizeStatusOptions(list) {
+  const seen = new Set(RECORD_STATUSES.map((name) => name.toLowerCase()));
+  const result = [];
+  (Array.isArray(list) ? list : []).forEach((entry) => {
+    const name = cleanStatusName(entry);
+    if (!name || name.length > 40) return;
+    const key = name.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    result.push(name);
+  });
+  return result;
 }
 
 /** Keep one malformed persisted record from discarding the whole register. */
@@ -176,7 +200,12 @@ function normalizeState(value) {
       })),
     };
   });
-  return { definitions, inspections, processPlans };
+  return {
+    definitions,
+    inspections,
+    processPlans,
+    statusOptions: normalizeStatusOptions(value.statusOptions),
+  };
 }
 
 function loadPersistedState() {
@@ -189,6 +218,7 @@ function loadPersistedState() {
       definitions: parsed.definitions,
       inspections: Array.isArray(parsed.inspections) ? parsed.inspections : INSPECTION_REQUIREMENTS,
       processPlans: Array.isArray(parsed.processPlans) ? parsed.processPlans : PROCESS_PLANS,
+      statusOptions: parsed.statusOptions,
     });
   } catch {
     return null;
@@ -250,7 +280,25 @@ export function ManufacturingProvider({ children }) {
       definitions: state.definitions,
       inspections: state.inspections,
       processPlans: state.processPlans,
+      statusOptions: state.statusOptions || [],
       recordsFor,
+
+      /** Add one custom status option. Shared by every manufacturing record. */
+      addStatusOption: (name) => {
+        const clean = cleanStatusName(name);
+        if (!clean) return { error: 'Enter a status name.' };
+        if (clean.length > 40) return { error: 'Use 40 characters or fewer.' };
+        const taken = [...RECORD_STATUSES, ...(state.statusOptions || [])].some(
+          (row) => row.toLowerCase() === clean.toLowerCase(),
+        );
+        if (taken) return { error: `"${clean}" already exists.` };
+        setState((previous) => ({
+          ...previous,
+          statusOptions: [...(previous.statusOptions || []), clean],
+        }));
+        return { status: clean };
+      },
+
       nextId: (kind) => nextMfgId(kind, recordsFor(kind)),
 
       addRecord: (kind, record) =>
@@ -270,8 +318,8 @@ export function ManufacturingProvider({ children }) {
       submitRecord: (kind, id, by) => {
         const record = recordsFor(kind).find((row) => row.id === id);
         if (!record) return { error: 'Record not found.' };
-        if (!['Draft', 'In Preparation', 'Revision Required', 'Rejected'].includes(record.status)) {
-          return { error: 'Only a draft, in-progress, changes-requested or rejected record can be submitted.' };
+        if (!isEditable(record)) {
+          return { error: 'Only a working record can be submitted. Records under review, approved or released are locked.' };
         }
         patchRecord(kind, id, {
           status: 'Under Review',
@@ -404,7 +452,7 @@ export function ManufacturingProvider({ children }) {
       removeAttachment: (kind, id, fileName, by) => {
         const record = recordsFor(kind).find((row) => row.id === id);
         if (!record) return { error: 'Record not found.' };
-        if (!['Draft', 'In Preparation', 'Revision Required', 'Rejected'].includes(record.status)) {
+        if (!isEditable(record)) {
           return { error: 'Attachments on a submitted or released record cannot be removed.' };
         }
         patchRecord(kind, id, {

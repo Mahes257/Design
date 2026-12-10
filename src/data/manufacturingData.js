@@ -209,8 +209,14 @@ export function packageReadiness(record, definitions = [], inspections = []) {
 export const EDITABLE_STATUSES = ['Draft', 'In Preparation', 'Revision Required', 'Rejected'];
 export const LOCKED_STATUSES = ['Approved', 'Released', 'Superseded'];
 
+/**
+ * A record can be edited while it is in a working state. Custom statuses are
+ * working states too; statuses owned by the review and release path are not.
+ */
 export function isEditable(record) {
-  return Boolean(record) && EDITABLE_STATUSES.includes(record.status);
+  if (!record) return false;
+  if (record.status === 'Under Review') return false;
+  return !LOCKED_STATUSES.includes(record.status);
 }
 
 export function isLocked(record) {

@@ -505,3 +505,291 @@
     grid-template-columns: repeat(2, minmax(0, 1fr)) 30px !important;
   }
 }
+
+/* --- editable status field --------------------------------------------- */
+.mfg-status {
+  position: relative;
+  min-width: 0;
+}
+
+.mfg-status-control {
+  position: relative;
+}
+
+.mfg-status-input {
+  padding-right: 30px;
+  text-overflow: ellipsis;
+}
+
+.mfg-status-chevron {
+  position: absolute;
+  top: 50%;
+  right: 9px;
+  width: 14px;
+  height: 14px;
+  transform: translateY(-50%);
+  color: #94a3b8;
+  pointer-events: none;
+}
+
+.mfg-status-panel {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  min-width: 220px;
+  z-index: 70;
+  max-height: 292px;
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14);
+}
+
+.mfg-status-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mfg-status-group {
+  margin: 6px 8px 2px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #94a3b8;
+}
+
+.mfg-status-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #0b1f1a;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mfg-status-option:hover,
+.mfg-status-option:focus-visible {
+  background: #f1f7f5;
+  outline: none;
+}
+
+.mfg-status-option.is-selected {
+  background: rgba(7, 94, 84, 0.08);
+  color: #075e54;
+  font-weight: 600;
+}
+
+.mfg-status-option-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mfg-status-check {
+  width: 13px;
+  height: 13px;
+  color: #075e54;
+}
+
+.mfg-status-option.is-protected {
+  color: #94a3b8;
+  cursor: not-allowed;
+}
+
+.mfg-status-option.is-protected:hover {
+  background: transparent;
+}
+
+.mfg-status-lock {
+  width: 12px;
+  height: 12px;
+  color: #94a3b8;
+}
+
+.mfg-status-option-note {
+  font-size: 10px;
+  font-weight: 500;
+  color: #94a3b8;
+}
+
+.mfg-status-empty {
+  padding: 8px;
+  font-size: 11.5px;
+  color: #94a3b8;
+}
+
+.mfg-status-add {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  margin-top: 4px;
+  padding: 8px;
+  border: 0;
+  border-top: 1px solid #eef2f6;
+  border-radius: 0 0 7px 7px;
+  background: transparent;
+  color: #075e54;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mfg-status-add:hover,
+.mfg-status-add:focus-visible {
+  background: #f1f7f5;
+  outline: none;
+}
+
+.mfg-status-add svg {
+  width: 13px;
+  height: 13px;
+}
+
+.mfg-status-add-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 8px;
+  border-top: 1px solid #eef2f6;
+}
+
+.mfg-status-add-form .form-input {
+  height: 32px;
+}
+
+.mfg-status-add-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mfg-status-add-save,
+.mfg-status-add-cancel {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 7px;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mfg-status-add-save {
+  border: 1px solid #075e54;
+  background: #075e54;
+  color: #fff;
+}
+
+.mfg-status-add-save:hover {
+  background: #0a7d6e;
+  border-color: #0a7d6e;
+}
+
+.mfg-status-add-cancel {
+  border: 1px solid #e2e8f0;
+  background: #fff;
+  color: #475569;
+}
+
+.mfg-status-add-cancel:hover {
+  background: #f8fafc;
+}
+
+.mfg-status-error {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  color: #dc2626;
+}
+
+.mfg-status-hint {
+  font-size: 11px;
+  color: #64748b;
+}
+
+/* --- dark mode --------------------------------------------------------- */
+.dark .mfg-status .form-label {
+  color: #cbd5e1;
+}
+
+.dark .mfg-status-panel {
+  background: #1e293b;
+  border-color: #334155;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+}
+
+.dark .mfg-status-option {
+  color: #e2e8f0;
+}
+
+.dark .mfg-status-option:hover,
+.dark .mfg-status-option:focus-visible,
+.dark .mfg-status-add:hover,
+.dark .mfg-status-add:focus-visible {
+  background: rgba(15, 143, 120, 0.16);
+}
+
+.dark .mfg-status-option.is-selected {
+  background: rgba(15, 143, 120, 0.22);
+  color: #5cb8a8;
+}
+
+.dark .mfg-status-check {
+  color: #5cb8a8;
+}
+
+.dark .mfg-status-option.is-protected,
+.dark .mfg-status-option-note,
+.dark .mfg-status-lock,
+.dark .mfg-status-group,
+.dark .mfg-status-empty {
+  color: #94a3b8;
+}
+
+.dark .mfg-status-add {
+  border-top-color: #334155;
+  color: #5cb8a8;
+}
+
+.dark .mfg-status-add-form {
+  border-top-color: #334155;
+}
+
+.dark .mfg-status-add-cancel {
+  background: #243244;
+  border-color: #334155;
+  color: #cbd5e1;
+}
+
+.dark .mfg-status-hint {
+  color: #94a3b8;
+}
+
+@media (max-width: 760px) {
+  .mfg-status-panel {
+    max-height: 260px;
+  }
+}
+
+/* The form section clips its body, so let the open status list escape it. */
+.form-section-card:has(.mfg-status.is-open),
+.form-section-card:has(.mfg-status.is-open) .form-section-collapse {
+  overflow: visible;
+}

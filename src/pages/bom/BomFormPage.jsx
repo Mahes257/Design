@@ -36,9 +36,11 @@ import { useManufacturing } from '../../context/ManufacturingContext';
 import { useCad } from '../../context/CadContext';
 import { useProjects } from '../../context/ProjectsContext';
 import { addDays, formatDate, TODAY } from '../../data/bomData';
-import { BOM_STATUSES, BOM_TYPES, ENGINEERS, MAKE_BUY, REVIEWERS, UNITS, assemblyLabel, designForProject, statusTone } from '../../data/bomData';
+import { BOM_STATUSES, BOM_TYPES, EDITABLE_BOM_STATUSES, ENGINEERS, MAKE_BUY, REVIEWERS, UNITS, assemblyLabel, designForProject, statusTone } from '../../data/bomData';
 import { StatusBadge } from '../../components/common';
 import CollapsibleFormSection, { useRevealInvalidField } from '../../components/common/CollapsibleFormSection';
+import EditableStatusField from '../../components/common/EditableStatusField';
+import { useStatusOptionSet } from '../../services/statusOptionStore';
 import { AttachmentList, Toast, money, useToast } from './bomUi';
 import useBomItemColumns from '../../hooks/useBomItemColumns';
 import BomItemColumnsDrawer from './BomItemColumnsDrawer';
@@ -90,7 +92,7 @@ export default function BomFormPage() {
   const [columnsOpen, setColumnsOpen] = useState(false);
 
   const editing = bomId ? boms.find((row) => row.id === bomId) : null;
-  const [formId] = useState(() => editing?.id || nextBomId());
+  const [formId, setFormId] = useState(() => editing?.id || nextBomId());
   const [form, setForm] = useState(() => ({
     id: formId,
     name: editing?.name || '',
@@ -125,20 +127,22 @@ export default function BomFormPage() {
   useRevealInvalidField(errors);
   const [dirty, setDirty] = useState(false);
   const [cancelPrompt, setCancelPrompt] = useState(false);
-  const [draftBlank] = useState(() => ({ form, items }));
+  const [draftBlank] = useState(() => ({ form, items, formId }));
+  const { options: statusChoices, add: addStatus } = useStatusOptionSet('bom', EDITABLE_BOM_STATUSES);
   const draft = useAutoSaveDraft({
     moduleKey: 'bom-cost',
     formKey: 'bom-create',
     route: '/bom-cost/bom/new',
     title: 'BOM draft',
-    data: { form, items },
+    data: { form, items, formId },
     enabled: !editing,
     onRestore: (saved) => {
       if (saved.form) setForm((previous) => ({ ...previous, ...saved.form }));
       if (Array.isArray(saved.items)) setItems(saved.items);
+      if (saved.formId) setFormId(saved.formId);
     },
     onReset: () => {
-      setForm(draftBlank.form); setItems(draftBlank.items); setErrors({});
+      setForm(draftBlank.form); setItems(draftBlank.items); setFormId(draftBlank.formId); setErrors({});
     },
   });
 
@@ -439,6 +443,11 @@ export default function BomFormPage() {
 
   const validate = () => {
     const next = {};
+    const number = formId.trim();
+    if (!number) next.formId = 'BOM number is required.';
+    else if (boms.some((row) => row.id !== editing?.id && String(row.id).toLowerCase() === number.toLowerCase())) {
+      next.formId = 'This BOM number already exists. Enter a different number.';
+    }
     if (!form.name.trim()) next.name = 'BOM name is required.';
     if (!form.projectId) next.projectId = 'Select a project.';
     if (!form.assemblyId) next.assemblyId = 'Select the product or assembly this BOM belongs to.';
@@ -457,6 +466,7 @@ export default function BomFormPage() {
       showToast('Fix the highlighted fields before saving.', 'error');
       return;
     }
+    const number = formId.trim();
     const rows = itemsWithIds(
       items
         .filter((row) => row.partNumber || row.name)
@@ -469,9 +479,9 @@ export default function BomFormPage() {
             assemblyId: row.assemblyId || part?.parentAssemblyId || form.assemblyId || '',
           };
         }),
-      formId,
+      number,
     );
-    const payload = { ...form, id: formId, status, items: rows, updatedAt: TODAY };
+    const payload = { ...form, id: number, status, items: rows, updatedAt: TODAY };
     if (editing) {
       updateBom(formId, { ...payload, changeHistory: editing.changeHistory });
       saveBomItems(formId, rows, form.engineer);
@@ -498,8 +508,8 @@ export default function BomFormPage() {
       showToast(`${formId} created as ${status}.`);
     }
     setDirty(false);
-    if (destination === 'detail') navigate(`/bom-cost/bom/${formId}`);
-    else if (!editing) navigate(`/bom-cost/bom/${formId}`);
+    if (destination === 'detail') navigate(`/bom-cost/bom/${number}`);
+    else if (!editing) navigate(`/bom-cost/bom/${number}`);
   };
 
   const submitForReview = () => {
@@ -548,14 +558,29 @@ export default function BomFormPage() {
 
             <Section icon={FileText} title="1. BOM Information" subtitle="Identification, project, ownership and status">
               <div className="form-grid">
-                <div className="form-field">
-                  <span className="form-label">BOM Number</span>
-                  <span className="form-static">{formId}</span>
-                </div>
-                <div className="form-field">
-                  <span className="form-label">BOM Status</span>
-                  <span className="form-static"><StatusBadge status={form.status} tone={statusTone(form.status)} /></span>
-                </div>
+                <Input
+                  id="bom-number"
+                  label="BOM Number"
+                  value={formId}
+                  hint={errors.formId || 'Generated by default. Change it before saving if needed.'}
+                  aria-invalid={Boolean(errors.formId)}
+                  disabled={Boolean(editing)}
+                  onChange={(event) => {
+                    setFormId(event.target.value);
+                    setForm((previous) => ({ ...previous, id: event.target.value }));
+                    setErrors((previous) => ({ ...previous, formId: '' }));
+                  }}
+                />
+                <EditableStatusField
+                  id="bom-status"
+                  label="BOM Status"
+                  value={form.status}
+                  options={[...new Set([...statusChoices, ...BOM_STATUSES])]}
+                  protectedStatuses={['Under Review', 'Approved', 'Released', 'Superseded', 'Withdrawn']}
+                  onAdd={addStatus}
+                  onChange={(next) => setField('status', next)}
+                  hint="Submitted, approved and released statuses stay with the review workflow."
+                />
                 <div className="form-field">
                   <span className="form-label">Revision</span>
                   <span className="form-static">Rev {form.revision}</span>
@@ -577,7 +602,7 @@ export default function BomFormPage() {
                 <Select id="bom-engineer" label="Responsible Engineer" options={ENGINEERS.map((value) => ({ value, label: value }))} value={form.engineer} onChange={(event) => setField('engineer', event.target.value)} />
                 <Select id="bom-reviewer" label="Assigned Reviewer" options={REVIEWERS.map((value) => ({ value, label: value }))} value={form.reviewer} onChange={(event) => setField('reviewer', event.target.value)} />
                 <Input id="bom-due-date" label="Target Release Date" type="date" value={form.dueDate} onChange={(event) => setField('dueDate', event.target.value)} />
-                {editing && <Select id="bom-status" label="Record Status" options={BOM_STATUSES.filter((status) => ['Draft', 'In Progress', 'Changes Requested'].includes(status)).map((status) => ({ value: status, label: status }))} value={form.status} onChange={(event) => setField('status', event.target.value)} />}
+
               </div>
             </Section>
 

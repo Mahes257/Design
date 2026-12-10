@@ -30,6 +30,8 @@ import {
 import DraftStatusBar from '../../components/drafts/DraftStatusBar';
 import useAutoSaveDraft from '../../hooks/useAutoSaveDraft';
 import CollapsibleFormSection, { useRevealInvalidField } from '../../components/common/CollapsibleFormSection';
+import EditableStatusField from '../../components/common/EditableStatusField';
+import { useStatusOptionSet } from '../../services/statusOptionStore';
 import { useAnalysis } from '../../context/AnalysisContext';
 import { useMechanical } from '../../context/MechanicalContext';
 import { useProjects } from '../../context/ProjectsContext';
@@ -41,6 +43,7 @@ import { MATERIALS, REVISIONS } from '../../data/mechanicalData';
 import {
   ANALYSIS_CATEGORIES,
   ANALYSIS_REVIEWERS,
+  ANALYSIS_STATUSES,
   ANALYSIS_TYPES,
   RESULT_SOURCES,
   categoryForLabel,
@@ -96,6 +99,7 @@ function initialForm(
     created: TODAY,
     target: '',
     revision: 'A',
+    status: '',
     notes: '',
   };
 }
@@ -135,7 +139,7 @@ export default function AnalysisFormPage() {
     ? `Rev ${initialLinkedRecord.revision}`
     : 'Rev A';
 
-  const [formId] = useState(() => (editing ? editing.id : nextAnalysisId()));
+  const [formId, setFormId] = useState(() => (editing ? editing.id : nextAnalysisId()));
   const [form, setForm] = useState(() =>
     editing
       ? {
@@ -170,6 +174,7 @@ export default function AnalysisFormPage() {
           created: editing.created,
           target: editing.target,
           revision: editing.revision,
+          status: editing.verificationStatus || 'Draft',
           notes: editing.notes,
         }
       : initialForm(
@@ -202,16 +207,18 @@ export default function AnalysisFormPage() {
   const [errors, setErrors] = useState({});
   useRevealInvalidField(errors);
   const [banner, setBanner] = useState(null);
+  const { options: statusChoices, add: addStatus } = useStatusOptionSet('analysis', ANALYSIS_STATUSES);
   const draft = useAutoSaveDraft({
     moduleKey: 'engineering-analysis',
     formKey: 'analysis-create',
     route: '/analysis/new',
     title: 'Analysis draft',
-    data: { form, tech, attachments },
+    data: { form, tech, attachments, formId },
     enabled: !editing,
     onRestore: (saved) => {
       if (saved.form) setForm((previous) => ({ ...previous, ...saved.form }));
       if (saved.tech) setTech((previous) => ({ ...previous, ...saved.tech }));
+      if (saved.formId) setFormId(saved.formId);
       setAttachments(Array.isArray(saved.attachments) ? saved.attachments : []);
     },
     onReset: () => {
@@ -258,6 +265,11 @@ export default function AnalysisFormPage() {
 
   const validate = (forSave) => {
     const next = {};
+    const number = formId.trim();
+    if (!number) next.formId = 'An analysis ID is required.';
+    else if (analyses.some((row) => row.id !== editing?.id && String(row.id).toLowerCase() === number.toLowerCase())) {
+      next.formId = 'This analysis ID already exists. Enter a different number.';
+    }
     if (!form.title.trim()) next.title = 'An analysis title is required.';
     if (!form.projectId) next.projectId = 'Select the project this analysis supports.';
     if (!form.analysisType) next.analysisType = 'Select the analysis type.';
@@ -284,7 +296,7 @@ export default function AnalysisFormPage() {
   };
 
   const buildRecord = (verificationStatus) => ({
-    id: formId,
+    id: formId.trim(),
     title: form.title.trim(),
     projectId: form.projectId,
     designId: form.designId,
@@ -402,12 +414,9 @@ export default function AnalysisFormPage() {
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
-    const status =
-      editing && !['Draft', 'In Progress'].includes(editing.verificationStatus)
-        ? editing.verificationStatus
-        : form.target
-          ? 'In Progress'
-          : 'Draft';
+    // A record inside the review or release stage keeps its workflow status.
+    const lockedStatus = editing && !isAnalysisEditable(editing) ? editing.verificationStatus : '';
+    const status = lockedStatus || form.status || (form.target ? 'In Progress' : 'Draft');
     const id = persist(status);
     if (!editing) draft.clearDraft();
     navigate(
@@ -547,90 +556,9 @@ export default function AnalysisFormPage() {
             <DraftStatusBar draft={draft} label="Analysis" />
 
             {sectionCard(
-              'info',
-              ClipboardCheck,
-              '1. Analysis Information',
-              'Identification, description and dates',
-              <div className="form-grid">
-                <div className="form-field">
-                  <span className="form-label">Analysis ID</span>
-                  <span className="form-static">{formId}</span>
-                </div>
-                <Select
-                  id="analysis-priority"
-                  label="Priority"
-                  options={['Critical', 'High', 'Medium', 'Low'].map((priority) => ({
-                    value: priority,
-                    label: priority,
-                  }))}
-                  value={form.priority}
-                  onChange={(event) => setField('priority', event.target.value)}
-                />
-                <div className="form-grid-full">
-                  <Input
-                    id="analysis-title"
-                    label="Analysis Title"
-                    placeholder="e.g. Gearbox housing static stress review"
-                    value={form.title}
-                    hint={errors.title}
-                    aria-invalid={Boolean(errors.title)}
-                    onChange={(event) => setField('title', event.target.value)}
-                  />
-                </div>
-                <div className="form-grid-full">
-                  <Textarea
-                    id="analysis-objective"
-                    label="Analysis Objective"
-                    rows={2}
-                    placeholder="What decision or verification does this analysis support?"
-                    value={form.objective}
-                    hint={errors.objective}
-                    aria-invalid={Boolean(errors.objective)}
-                    onChange={(event) => setField('objective', event.target.value)}
-                  />
-                </div>
-                <div className="form-grid-full">
-                  <Textarea
-                    id="analysis-description"
-                    label="Problem Description"
-                    rows={3}
-                    placeholder="What is being studied, and which evidence this record consolidates"
-                    value={form.description}
-                    hint={errors.description}
-                    aria-invalid={Boolean(errors.description)}
-                    onChange={(event) => setField('description', event.target.value)}
-                  />
-                </div>
-                <Input
-                  id="analysis-created"
-                  label="Created Date"
-                  type="date"
-                  value={form.created}
-                  onChange={(event) => setField('created', event.target.value)}
-                />
-                <Input
-                  id="analysis-target"
-                  label="Target Date"
-                  type="date"
-                  value={form.target}
-                  hint={errors.target}
-                  aria-invalid={Boolean(errors.target)}
-                  onChange={(event) => setField('target', event.target.value)}
-                />
-                <Select
-                  id="analysis-revision"
-                  label="Revision"
-                  options={REVISIONS.map((revision) => ({ value: revision, label: `Rev ${revision}` }))}
-                  value={form.revision}
-                  onChange={(event) => setField('revision', event.target.value)}
-                />
-              </div>,
-            )}
-
-            {sectionCard(
               'refs',
               Link2,
-              '2. Project & Component References',
+              '1. Project & Component References',
               'Project, part or assembly and the drawing revision studied',
               <div className="form-grid">
                 <Select
@@ -748,9 +676,146 @@ export default function AnalysisFormPage() {
             )}
 
             {sectionCard(
+              'info',
+              ClipboardCheck,
+              '2. Analysis Information',
+              'Identification, description and dates',
+              <div className="form-grid">
+                <div className="form-field">
+                  <Input
+                    id="analysis-id"
+                    label="Analysis ID"
+                    value={formId}
+                    hint={errors.formId || 'Generated by default. Change it before saving if needed.'}
+                    aria-invalid={Boolean(errors.formId)}
+                    disabled={Boolean(editing)}
+                    onChange={(event) => {
+                      setFormId(event.target.value);
+                      setErrors((previous) => ({ ...previous, formId: '' }));
+                    }}
+                  />
+                </div>
+                <Select
+                  id="analysis-priority"
+                  label="Priority"
+                  options={['Critical', 'High', 'Medium', 'Low'].map((priority) => ({
+                    value: priority,
+                    label: priority,
+                  }))}
+                  value={form.priority}
+                  onChange={(event) => setField('priority', event.target.value)}
+                />
+                <div className="form-grid-full">
+                  <Input
+                    id="analysis-title"
+                    label="Analysis Title"
+                    placeholder="e.g. Gearbox housing static stress review"
+                    value={form.title}
+                    hint={errors.title}
+                    aria-invalid={Boolean(errors.title)}
+                    onChange={(event) => setField('title', event.target.value)}
+                  />
+                </div>
+                <div className="form-grid-full">
+                  <Textarea
+                    id="analysis-objective"
+                    label="Analysis Objective"
+                    rows={2}
+                    placeholder="What decision or verification does this analysis support?"
+                    value={form.objective}
+                    hint={errors.objective}
+                    aria-invalid={Boolean(errors.objective)}
+                    onChange={(event) => setField('objective', event.target.value)}
+                  />
+                </div>
+                <div className="form-grid-full">
+                  <Textarea
+                    id="analysis-description"
+                    label="Problem Description"
+                    rows={3}
+                    placeholder="What is being studied, and which evidence this record consolidates"
+                    value={form.description}
+                    hint={errors.description}
+                    aria-invalid={Boolean(errors.description)}
+                    onChange={(event) => setField('description', event.target.value)}
+                  />
+                </div>
+                <Input
+                  id="analysis-created"
+                  label="Created Date"
+                  type="date"
+                  value={form.created}
+                  onChange={(event) => setField('created', event.target.value)}
+                />
+                <Input
+                  id="analysis-target"
+                  label="Target Date"
+                  type="date"
+                  value={form.target}
+                  hint={errors.target}
+                  aria-invalid={Boolean(errors.target)}
+                  onChange={(event) => setField('target', event.target.value)}
+                />
+                <Select
+                  id="analysis-revision"
+                  label="Revision"
+                  options={REVISIONS.map((revision) => ({ value: revision, label: `Rev ${revision}` }))}
+                  value={form.revision}
+                  onChange={(event) => setField('revision', event.target.value)}
+                />
+              </div>,
+            )}
+
+            {sectionCard(
+              'assignment',
+              Users,
+              '3. Assignment & Review',
+              'Engineer, simulation engineer and the review target',
+              <div className="form-grid">
+                <Select
+                  id="analysis-engineer"
+                  label="Assigned Engineer"
+                  options={ENGINEERS.map((engineer) => ({ value: engineer, label: engineer }))}
+                  value={form.engineer}
+                  hint={errors.engineer}
+                  aria-invalid={Boolean(errors.engineer)}
+                  onChange={(event) => setField('engineer', event.target.value)}
+                />
+                <Select
+                  id="analysis-reviewer"
+                  label="Simulation Engineer"
+                  options={ANALYSIS_REVIEWERS.map((reviewer) => ({ value: reviewer, label: reviewer }))}
+                  value={form.reviewer}
+                  hint={errors.reviewer}
+                  aria-invalid={Boolean(errors.reviewer)}
+                  onChange={(event) => setField('reviewer', event.target.value)}
+                />
+                <EditableStatusField
+                  id="analysis-status"
+                  label="Current Status"
+                  value={form.status || 'Draft'}
+                  options={statusChoices}
+                  protectedStatuses={['Under Review', 'Verified', 'Approved', 'Released', 'Superseded']}
+                  onAdd={addStatus}
+                  onChange={(next) => setField('status', next)}
+                  disabled={Boolean(editing) && !isAnalysisEditable(editing)}
+                  hint={
+                    editing && !isAnalysisEditable(editing)
+                      ? 'This analysis is inside the review workflow. Submit and release stay in the register.'
+                      : 'Pick an existing status or add a new one. Submission for review is a separate step in the register.'
+                  }
+                />
+                <div className="form-field">
+                  <span className="form-label">Created On</span>
+                  <span className="form-static">{form.created ? formatDate(form.created) : 'Not set'}</span>
+                </div>
+              </div>,
+            )}
+
+            {sectionCard(
               'category',
               FlaskConical,
-              '3. Analysis Category',
+              '4. Analysis Category',
               'Category, analysis type and the technical fields that belong to it',
               <div className="form-grid">
                 <Select
@@ -785,7 +850,7 @@ export default function AnalysisFormPage() {
             {sectionCard(
               'inputs',
               FileText,
-              '4. Input Conditions',
+              '5. Input Conditions',
               'Loads, duty conditions or operating inputs the analysis used',
               <div className="form-grid">
                 <div className="form-grid-full">
@@ -834,7 +899,7 @@ export default function AnalysisFormPage() {
             {sectionCard(
               'material',
               ShieldCheck,
-              '5. Material & Assumptions',
+              '6. Material & Assumptions',
               'Material reference and the assumptions the evidence relies on',
               <div className="form-grid">
                 <Input
@@ -872,7 +937,7 @@ export default function AnalysisFormPage() {
             {sectionCard(
               'boundary',
               Activity,
-              '6. Boundary Conditions',
+              '7. Boundary Conditions',
               'Supports, restraints and applied conditions used in the study',
               <Textarea
                 id="analysis-boundary"
@@ -887,7 +952,7 @@ export default function AnalysisFormPage() {
             {sectionCard(
               'method',
               FileText,
-              '7. Methodology',
+              '8. Methodology',
               'How the recorded analysis was performed and what evidence supports it',
               <div className="form-grid">
                 <div className="form-grid-full">
@@ -914,7 +979,7 @@ export default function AnalysisFormPage() {
             {sectionCard(
               'criteria',
               ShieldCheck,
-              '8. Acceptance Criteria',
+              '9. Acceptance Criteria',
               'What the reviewer will check the recorded evidence against',
               <Textarea
                 id="analysis-criteria"
@@ -931,7 +996,7 @@ export default function AnalysisFormPage() {
             {sectionCard(
               'results',
               FileText,
-              '9. Results & Conclusions',
+              '10. Results & Conclusions',
               'Summary of the evidence and where the results are recorded',
               <>
                 <Select
@@ -994,7 +1059,7 @@ export default function AnalysisFormPage() {
             {sectionCard(
               'attachments',
               Paperclip,
-              '10. Supporting Attachments',
+              '11. Supporting Attachments',
               'Stored in this browser — upload, preview and download the original files',
               <AttachmentManager
                 analysisId={formId}
@@ -1003,43 +1068,6 @@ export default function AnalysisFormPage() {
                 uploadedBy={form.engineer}
               />,
               attachments.length,
-            )}
-
-            {sectionCard(
-              'assignment',
-              Users,
-              '11. Assignment & Review',
-              'Engineer, simulation engineer and the review target',
-              <div className="form-grid">
-                <Select
-                  id="analysis-engineer"
-                  label="Assigned Engineer"
-                  options={ENGINEERS.map((engineer) => ({ value: engineer, label: engineer }))}
-                  value={form.engineer}
-                  hint={errors.engineer}
-                  aria-invalid={Boolean(errors.engineer)}
-                  onChange={(event) => setField('engineer', event.target.value)}
-                />
-                <Select
-                  id="analysis-reviewer"
-                  label="Simulation Engineer"
-                  options={ANALYSIS_REVIEWERS.map((reviewer) => ({ value: reviewer, label: reviewer }))}
-                  value={form.reviewer}
-                  hint={errors.reviewer}
-                  aria-invalid={Boolean(errors.reviewer)}
-                  onChange={(event) => setField('reviewer', event.target.value)}
-                />
-                <div className="form-field">
-                  <span className="form-label">Current Status</span>
-                  <span className="form-static">
-                    {editing ? editing.verificationStatus : 'Draft'} · submission handled from the register
-                  </span>
-                </div>
-                <div className="form-field">
-                  <span className="form-label">Created On</span>
-                  <span className="form-static">{form.created ? formatDate(form.created) : 'Not set'}</span>
-                </div>
-              </div>,
             )}
           </div>
 
@@ -1114,7 +1142,7 @@ export default function AnalysisFormPage() {
               Cancel
             </Button>
             <span className="project-form-actions-note">
-              {formId} · {editing ? editing.verificationStatus : 'Draft'} · stored locally in this browser
+              {formId} · {form.status || 'Draft'} · stored locally in this browser
             </span>
           </div>
           <div className="project-form-footer-right">

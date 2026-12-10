@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { ArrowUpDown, ChevronDown, ChevronUp, Eye } from 'lucide-react';
 import { ActionMenu } from './Dropdown';
@@ -79,6 +80,8 @@ export default function DataTable({
   const location = useLocation();
   const [previewRow, setPreviewRow] = useState(null);
   const [xScrolled, setXScrolled] = useState(false);
+  const wrapRef = useRef(null);
+  const [columnsSlot, setColumnsSlot] = useState(null);
   const tableKey =
     tableId ||
     resolveTableId(
@@ -93,6 +96,33 @@ export default function DataTable({
     : columns;
   const allSelected = rows.length > 0 && rows.every((row) => selectedIds.includes(getRowId(row)));
   const columnCount = visibleColumns.length + (selectable ? 1 : 0) + (rowActions ? 1 : 0);
+  // Put the Manage Columns control inside the page toolbar, right after Export
+  // and before the record count, instead of adding a separate row above the
+  // table. Tables with no toolbar above them keep the inline control.
+  useEffect(() => {
+    if (!showColumnManager || columns.length < 2) return undefined;
+    const wrap = wrapRef.current;
+    if (!wrap) return undefined;
+    let target = null;
+    let scope = wrap.parentElement;
+    while (scope) {
+      const slot = scope.querySelector('.list-toolbar [data-columns-slot]:not([data-slot-filled])');
+      if (slot) {
+        target = slot;
+        break;
+      }
+      scope = scope.parentElement;
+    }
+    if (!target) return undefined;
+    target.dataset.slotFilled = 'true';
+    setColumnsSlot(target);
+    return () => {
+      delete target.dataset.slotFilled;
+      setColumnsSlot(null);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showColumnManager, columns.length, tableKey]);
+
   const tableClassName = [
     'data-table',
     onRowClick ? 'has-row-click' : '',
@@ -103,10 +133,15 @@ export default function DataTable({
 
   return (
     <>
-      {showColumnManager && columns.length > 1 && (
-        <ManageColumns {...columnVisibility.managerProps} />
-      )}
+      {showColumnManager && columns.length > 1 &&
+        (columnsSlot
+          ? createPortal(
+              <ManageColumns {...columnVisibility.managerProps} bar={false} />,
+              columnsSlot,
+            )
+          : <ManageColumns {...columnVisibility.managerProps} />)}
     <div
+      ref={wrapRef}
       className={`table-wrap ${className}${xScrolled ? ' is-x-scrolled' : ''}`.trim()}
       onScroll={(event) => setXScrolled(event.currentTarget.scrollLeft > 0)}
     >

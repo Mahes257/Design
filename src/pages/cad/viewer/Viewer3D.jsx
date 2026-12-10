@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
 import { PLYLoader } from 'three/examples/jsm/loaders/PLYLoader.js';
@@ -40,6 +42,44 @@ const BACKGROUNDS = [
   { value: '#1b2735', label: 'Slate' },
   { value: '#f4f7f6', label: 'Light' },
 ];
+
+// Decoder files are copied from three's libs folder into public/draco, so the
+// viewer does not need a CDN and the files ship in the production build.
+const DRACO_DECODER_PATH = `${import.meta.env.BASE_URL}draco/`;
+
+/**
+ * GLTFLoader with the compression decoders attached. Draco and Meshopt only run
+ * when the file declares them, so plain GLB files load as before.
+ */
+function createGltfLoader() {
+  const dracoLoader = new DRACOLoader();
+  dracoLoader.setDecoderPath(DRACO_DECODER_PATH);
+  const loader = new GLTFLoader();
+  loader.setDRACOLoader(dracoLoader);
+  loader.setMeshoptDecoder(MeshoptDecoder);
+  return { loader, dracoLoader };
+}
+
+/** Turn raw loader and decoder errors into short viewer messages. */
+function gltfErrorMessage(error) {
+  const text = String(error?.message || '');
+  if (/meshopt/i.test(text)) {
+    return 'This model uses Meshopt compression, but the Meshopt decoder could not start. Try the file again, or export it without compression.';
+  }
+  if (/draco|decoder/i.test(text)) {
+    return 'This model uses Draco compression. The Draco decoder could not start. Check that the decoder files are available, then try again.';
+  }
+  if (/Unexpected token|Unexpected end|JSON|magic|Invalid|malformed/i.test(text)) {
+    return 'This file is not a valid GLB or glTF model.';
+  }
+  if (/Unsupported|KHR_|EXT_/i.test(text)) {
+    return 'This model uses a glTF feature that this viewer does not support.';
+  }
+  if (/Failed to fetch|NetworkError|Load failed|404/i.test(text)) {
+    return 'The model file could not be downloaded. Check the file, then try again.';
+  }
+  return text || 'The 3D model could not be loaded.';
+}
 
 let occtPromise = null;
 /** Lazily load OpenCascade WASM once per browser session. */
@@ -584,9 +624,17 @@ export default function Viewer3D({ file, source, onNotify }) {
           mesh.name = file?.partName || 'Part model';
           group.add(mesh);
         } else if (ext === 'glb' || ext === 'gltf') {
-          group = await new Promise((resolve, reject) => {
-            new GLTFLoader().load(url, (gltf) => resolve(gltf.scene), undefined, (err) => reject(err));
-          });
+          const { loader, dracoLoader } = createGltfLoader();
+          try {
+            group = await new Promise((resolve, reject) => {
+              loader.load(url, (gltf) => resolve(gltf.scene), undefined, (err) => reject(err));
+            });
+          } catch (err) {
+            throw new Error(gltfErrorMessage(err));
+          } finally {
+            // The mesh is decoded by now, so release the decoder workers.
+            dracoLoader.dispose();
+          }
           prepareMeshes(group);
         } else if (ext === 'fbx') {
           const buffer = await fetch(url).then((response) => {

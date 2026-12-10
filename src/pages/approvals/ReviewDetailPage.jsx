@@ -161,7 +161,6 @@ export default function ReviewDetailPage() {
           ['Review Type', review.reviewType],
           ['Project', `${review.projectId} · ${project?.name || ''}`],
           ['Reviewer', review.engineeringReviewer],
-          ['Review Date', formatDate(review.reviewDate || review.submittedAt)],
           ['Submitted By', review.submittedBy],
         ]}
         actions={
@@ -264,7 +263,6 @@ export default function ReviewDetailPage() {
               <Fact label="Mechanical Design">{review.designId ? `${review.designId} · Rev ${review.designRevision}` : 'Not linked'}</Fact>
               <Fact label="Requested By">{review.requestedBy || review.submittedBy}</Fact>
               <Fact label="Assigned Reviewers">{review.assignedReviewers?.join(', ') || 'Not assigned'}</Fact>
-              <Fact label="Planned Review Date">{formatDate(review.plannedReviewDate)}</Fact>
               <Fact label="Deliverable Type">{review.deliverableType}</Fact>
               <Fact label="Deliverable Number">{review.deliverableNumber}</Fact>
               <Fact label="Deliverable Name">{review.deliverableName}</Fact>
@@ -276,7 +274,6 @@ export default function ReviewDetailPage() {
               <Fact label="Part / Assembly">{review.partRef || 'Not linked'}</Fact>
               <Fact label="Priority">{review.priority}</Fact>
               <Fact label="Submitted By">{review.submittedBy}</Fact>
-              <Fact label="Review Date">{formatDate(review.reviewDate || review.submittedAt)}</Fact>
               <Fact label="Submission Date">{formatDate(review.submittedAt)}</Fact>
               <Fact label="Review Due Date">{formatDate(review.dueDate)}</Fact>
               <Fact label="Final Approval">{review.finalApproval ? `${review.finalApproval.decision} · ${review.finalApproval.approver} · ${formatDate(review.finalApproval.at)}` : 'Not recorded'}</Fact>

@@ -215,7 +215,6 @@ export default function EngineeringReviewTab() {
                   <Fact label="Drawing Revision">{selected.drawingId ? `${selected.drawingId} · Rev ${selected.drawingRevision}` : 'Not linked'}</Fact>
                   <Fact label="Part / Assembly">{selected.partRef || 'Not linked'}</Fact>
                   <Fact label="Submitted By">{selected.submittedBy}</Fact>
-                  <Fact label="Review Date">{formatDate(selected.reviewDate || selected.submittedAt)}</Fact>
                   <Fact label="Assigned Reviewer">{selected.engineeringReviewer}</Fact>
                   <Fact label="Submission Date">{formatDate(selected.submittedAt)}</Fact>
                   <Fact label="Due Date">{formatDate(selected.dueDate)}</Fact>

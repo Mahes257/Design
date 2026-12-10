@@ -45,11 +45,13 @@ import {
   MANUFACTURING_CATEGORIES,
   PROCESS_TYPES,
   RECORD_KINDS,
+  RECORD_STATUSES,
   REVIEWERS,
   fieldsForCategory,
 } from '../../data/manufacturingData';
 import { Toast, useToast } from './manufacturingUi';
 import InspectionItemsTable from './InspectionItemsTable';
+import ManufacturingStatusField from './ManufacturingStatusField';
 import { blankInspectionItem, itemsFromRecord } from './inspectionItems';
 
 const KIND_META = {
@@ -317,7 +319,8 @@ export default function ManufacturingFormPage() {
   const { kind, recordId } = useParams();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { recordsFor, nextId, addRecord, updateRecord } = useManufacturing();
+  const { recordsFor, nextId, addRecord, updateRecord, statusOptions, addStatusOption } =
+    useManufacturing();
   const { designs, parts, assemblies } = useMechanical();
   const { analyses } = useAnalysis();
   const { boms } = useBom();
@@ -330,7 +333,7 @@ export default function ManufacturingFormPage() {
   const records = recordsFor(kind);
   const editing = recordId ? records.find((row) => row.id === recordId) : null;
 
-  const [formId] = useState(() => editing?.id || nextId(kind));
+  const [formId, setFormId] = useState(() => editing?.id || nextId(kind));
 
   const requestedProjectId = searchParams.get('projectId');
   const requestedPartId = searchParams.get('partId');
@@ -440,10 +443,11 @@ export default function ManufacturingFormPage() {
     formKey: `${kind}-create`,
     route: `/manufacturing-design/${kind}/new`,
     title: 'Manufacturing draft',
-    data: { form },
+    data: { form, formId },
     enabled: !editing,
     onRestore: (saved) => {
       if (saved.form) setForm((previous) => ({ ...previous, ...saved.form }));
+      if (saved.formId) setFormId(saved.formId);
     },
     onReset: () => {
       setForm(blankForm(kind, formId));
@@ -575,6 +579,11 @@ export default function ManufacturingFormPage() {
 
   const validate = () => {
     const next = {};
+    const number = formId.trim();
+    if (!number) next.formId = 'A reference ID is required.';
+    else if (records.some((row) => row.id !== editing?.id && String(row.id).toLowerCase() === number.toLowerCase())) {
+      next.formId = 'This reference ID already exists. Enter a different number.';
+    }
     if (!form.name.trim()) next.name = 'Record name is required.';
     if (!form.projectId) next.projectId = 'Select the associated project.';
     if (!form.partId) next.partId = 'Select the associated part.';
@@ -611,7 +620,7 @@ export default function ManufacturingFormPage() {
 
   const payload = () => ({
     ...form,
-    id: formId,
+    id: formId.trim(),
     kind,
     projectName: projects.find((project) => project.id === form.projectId)?.name || '',
     partNumber: selectedPart?.partNumber || '',
@@ -656,17 +665,17 @@ export default function ManufacturingFormPage() {
             ]
           : editing?.reviews || [],
       statusHistory:
-        status === (editing?.status || 'Draft')
+        (editing ? status === editing.status : status === 'Draft')
           ? editing?.statusHistory || [
               { id: `SH-${formId}-1`, status: 'Draft', at: TODAY, by: form.engineer, note: 'Record created as a draft.' },
             ]
           : [
               ...(editing?.statusHistory ||
-                (status === 'Under Review'
+                (status !== 'Draft'
                   ? [{ id: `SH-${formId}-0`, status: 'Draft', at: TODAY, by: form.engineer, note: 'Record created as a draft.' }]
                   : [])),
               {
-                id: `SH-${formId}-${(editing?.statusHistory?.length || 0) + 1}`,
+                id: `SH-${formId}-${(editing?.statusHistory?.length || 0) + (editing ? 1 : 2)}`,
                 status,
                 at: TODAY,
                 by: form.engineer,
@@ -675,7 +684,9 @@ export default function ManufacturingFormPage() {
                     ? 'Submitted for engineering review.'
                     : status === 'Draft'
                       ? 'Saved as draft.'
-                      : 'Saved as an in-preparation manufacturing record.',
+                      : status === 'In Preparation'
+                        ? 'Saved as an in-preparation manufacturing record.'
+                        : `Status set to ${status}.`,
               },
             ],
     };
@@ -737,7 +748,7 @@ export default function ManufacturingFormPage() {
         className="project-form-page"
         onSubmit={(event) => {
           event.preventDefault();
-          persist(form.status === 'Draft' ? 'Draft' : form.status, 'register');
+          persist(form.status || 'Draft', 'register');
         }}
         noValidate
       >
@@ -746,69 +757,8 @@ export default function ManufacturingFormPage() {
 <DraftStatusBar draft={draft} label="Manufacturing" />
 
             <Section
-              icon={FileText}
-              title={`1. ${meta.title} Information`}
-              subtitle="Identification, ownership and dates"
-            >
-              <div className="form-grid">
-                <div className="form-field">
-                  <span className="form-label">Reference ID</span>
-                  <span className="form-static">{formId}</span>
-                </div>
-                <Input
-                  id="mfg-record-date"
-                  label="Record Date"
-                  type="date"
-                  value={form.recordDate}
-                  onChange={(event) => setField('recordDate', event.target.value)}
-                />
-                <div className="form-grid-full">
-                  <Input
-                    id="mfg-name"
-                    label="Record Name"
-                    placeholder="e.g. Gearbox housing bore and face machining"
-                    value={form.name}
-                    hint={errors.name}
-                    aria-invalid={Boolean(errors.name)}
-                    onChange={(event) => setField('name', event.target.value)}
-                  />
-                </div>
-                <div className="form-grid-full">
-                  <Textarea
-                    id="mfg-description"
-                    label="Description"
-                    rows={3}
-                    placeholder="What this record defines, and which drawing or requirement it supports"
-                    value={form.description}
-                    onChange={(event) => setField('description', event.target.value)}
-                  />
-                </div>
-                <Select
-                  id="mfg-revision"
-                  label="Record Revision"
-                  options={DRAWING_REVISIONS.map((revision) => ({ value: revision, label: `Rev ${revision}` }))}
-                  value={form.revision}
-                  onChange={(event) => setField('revision', event.target.value)}
-                />
-                <Input
-                  id="mfg-due-date"
-                  label="Due Date"
-                  type="date"
-                  value={form.dueDate}
-                  hint={errors.dueDate}
-                  aria-invalid={Boolean(errors.dueDate)}
-                  onChange={(event) => setField('dueDate', event.target.value)}
-                />
-                <div className="form-field">
-                  <span className="form-label">Current Status</span>
-                  <span className="form-static">{editing?.status || 'Draft'}</span>
-                </div>
-              </div>
-            </Section>
-
-            <Section
               icon={Link2}
-              title="2. Project & Component References"
+              title="1. Project & Component References"
               subtitle="References only — master data stays with its owning module"
             >
               <div className="form-grid">
@@ -1100,6 +1050,85 @@ export default function ManufacturingFormPage() {
                   value={form.reviewer}
                   onChange={(event) => setField('reviewer', event.target.value)}
                 />
+              </div>
+            </Section>
+
+            <Section
+              icon={FileText}
+              title={`2. ${meta.title} Information`}
+              subtitle="Identification, ownership and dates"
+            >
+              <div className="form-grid">
+                <Input
+                  id="mfg-record-id"
+                  label="Reference ID"
+                  value={formId}
+                  hint={errors.formId || 'Generated by default. Change it before saving if needed.'}
+                  aria-invalid={Boolean(errors.formId)}
+                  disabled={Boolean(editing)}
+                  onChange={(event) => {
+                    setFormId(event.target.value);
+                    setErrors((previous) => ({ ...previous, formId: '' }));
+                  }}
+                />
+                <Input
+                  id="mfg-record-date"
+                  label="Record Date"
+                  type="date"
+                  value={form.recordDate}
+                  onChange={(event) => setField('recordDate', event.target.value)}
+                />
+                <div className="form-grid-full">
+                  <Input
+                    id="mfg-name"
+                    label="Record Name"
+                    placeholder="e.g. Gearbox housing bore and face machining"
+                    value={form.name}
+                    hint={errors.name}
+                    aria-invalid={Boolean(errors.name)}
+                    onChange={(event) => setField('name', event.target.value)}
+                  />
+                </div>
+                <div className="form-grid-full">
+                  <Textarea
+                    id="mfg-description"
+                    label="Description"
+                    rows={3}
+                    placeholder="What this record defines, and which drawing or requirement it supports"
+                    value={form.description}
+                    onChange={(event) => setField('description', event.target.value)}
+                  />
+                </div>
+                <Select
+                  id="mfg-revision"
+                  label="Record Revision"
+                  options={DRAWING_REVISIONS.map((revision) => ({ value: revision, label: `Rev ${revision}` }))}
+                  value={form.revision}
+                  onChange={(event) => setField('revision', event.target.value)}
+                />
+                <Input
+                  id="mfg-due-date"
+                  label="Due Date"
+                  type="date"
+                  value={form.dueDate}
+                  hint={errors.dueDate}
+                  aria-invalid={Boolean(errors.dueDate)}
+                  onChange={(event) => setField('dueDate', event.target.value)}
+                />
+                {kind === 'definition' ? (
+                  <ManufacturingStatusField
+                    id="mfg-status"
+                    value={form.status || 'Draft'}
+                    options={[...RECORD_STATUSES, ...statusOptions]}
+                    onChange={(next) => setField('status', next)}
+                    onAdd={addStatusOption}
+                  />
+                ) : (
+                  <div className="form-field">
+                    <span className="form-label">Current Status</span>
+                    <span className="form-static">{editing?.status || 'Draft'}</span>
+                  </div>
+                )}
               </div>
             </Section>
 
@@ -1629,8 +1658,8 @@ export default function ManufacturingFormPage() {
                   </li>
                 </ul>
                 <p className="mech-aside-note">
-                  Saving keeps the record in Draft or In Preparation. Submission is a separate review step;
-                  release is a separate controlled action.
+                  Saving keeps the status you select. Submission is a separate review step; release is a
+                  separate controlled action.
                 </p>
               </div>
             </section>
@@ -1662,23 +1691,20 @@ export default function ManufacturingFormPage() {
               Cancel
             </Button>
             <span className="project-form-actions-note">
-              {formId} · {editing?.status || 'Draft'} · stored locally in this browser
+              {formId} · {form.status || 'Draft'} · stored locally in this browser
             </span>
           </div>
           <div className="project-form-footer-right">
             <Button variant="secondary" icon={Save} onClick={() => persist('Draft', 'register')}>
               Save as Draft
             </Button>
-            <Button
-              icon={Save}
-              onClick={() => persist(editing && editing.status !== 'Draft' ? editing.status : 'In Preparation', 'register')}
-            >
+            <Button icon={Save} onClick={() => persist(form.status || 'Draft', 'register')}>
               Save
             </Button>
             <Button
               variant="secondary"
               icon={ArrowRight}
-              onClick={() => persist(editing && editing.status !== 'Draft' ? editing.status : 'In Preparation', 'detail')}
+              onClick={() => persist(form.status || 'Draft', 'detail')}
             >
               Save &amp; Continue
             </Button>

@@ -26,7 +26,10 @@ import {
   Textarea,
 } from '../../components/common';
 import CollapsibleFormSection, { useRevealInvalidField } from '../../components/common/CollapsibleFormSection';
+import EditableStatusField from '../../components/common/EditableStatusField';
+import { useStatusOptionSet } from '../../services/statusOptionStore';
 import DraftStatusBar from '../../components/drafts/DraftStatusBar';
+import DesignLinkedRecords, { idsFromTree, treeFromDesign } from './DesignLinkedRecords';
 import useAutoSaveDraft from '../../hooks/useAutoSaveDraft';
 import { useMechanical } from '../../context/MechanicalContext';
 import { useConcept } from '../../context/ConceptContext';
@@ -201,8 +204,9 @@ export default function DesignFormPage() {
   );
   // Fields edited by hand; a later project change must not overwrite them.
   const manualFields = useRef(new Set());
-  const [linkedPartIds, setLinkedPartIds] = useState(() => editing?.linkedPartIds || []);
-  const [linkedAssemblyIds, setLinkedAssemblyIds] = useState(() => editing?.linkedAssemblyIds || []);
+  const [linkedTree, setLinkedTree] = useState(() =>
+    treeFromDesign(editing, parts, assemblies),
+  );
   const [documents, setDocuments] = useState(() => editing?.documents || []);
   const [openSections, setOpenSections] = useState({
     info: false,
@@ -215,19 +219,20 @@ export default function DesignFormPage() {
   const [errors, setErrors] = useState({});
   useRevealInvalidField(errors);
   const [banner, setBanner] = useState(null);
+  const { options: statusChoices, add: addStatus } = useStatusOptionSet('mechanical-design', DESIGN_STATUSES);
   const draft = useAutoSaveDraft({
     moduleKey: 'mechanical-design',
     formKey: 'design-create',
     route: '/mechanical-design/design-register/new',
     title: 'Design draft',
-    data: { form, tech, domain, linkedPartIds, linkedAssemblyIds, documents, formId },
+    data: { form, tech, domain, linkedTree, documents, formId },
     enabled: !editing,
     onRestore: (saved) => {
+      if (Array.isArray(saved.linkedTree)) setLinkedTree(saved.linkedTree);
       if (saved.form) setForm((previous) => ({ ...previous, ...saved.form }));
       if (saved.tech) setTech((previous) => ({ ...previous, ...saved.tech }));
       if (saved.domain) setDomain(saved.domain);
-      if (Array.isArray(saved.linkedPartIds)) setLinkedPartIds(saved.linkedPartIds);
-      if (Array.isArray(saved.linkedAssemblyIds)) setLinkedAssemblyIds(saved.linkedAssemblyIds);
+
       if (Array.isArray(saved.documents)) setDocuments(saved.documents);
       if (saved.formId) setFormId(saved.formId);
     },
@@ -290,12 +295,16 @@ export default function DesignFormPage() {
       setDomain(nextDomain);
       setTech(emptyTech(nextDomain));
     }
-    setLinkedPartIds([]);
-    setLinkedAssemblyIds([]);
+    setLinkedTree([]);
   };
 
   const validate = (forSave) => {
     const next = {};
+    const number = formId.trim();
+    if (!number) next.formId = 'A design ID is required.';
+    else if (designs.some((row) => row.id !== editing?.id && String(row.id).toLowerCase() === number.toLowerCase())) {
+      next.formId = 'This design ID already exists. Enter a different number.';
+    }
     if (!form.projectId) next.projectId = 'Select the project this design belongs to.';
     if (!form.name.trim()) next.name = 'A design name is required.';
     if (!form.owner) next.owner = 'Select the design owner.';
@@ -310,7 +319,7 @@ export default function DesignFormPage() {
   };
 
   const buildRecord = (status) => ({
-    id: formId,
+    id: formId.trim(),
     name: form.name.trim(),
     projectId: form.projectId,
     conceptId: form.conceptId || '',
@@ -333,8 +342,8 @@ export default function DesignFormPage() {
       return accumulator;
     }, {}),
     updatedAt: TODAY,
-    linkedPartIds,
-    linkedAssemblyIds,
+    ...idsFromTree(linkedTree),
+    linkedAssemblies: linkedTree,
     cadRef: form.cadRef.trim(),
     tech,
     documents,
@@ -475,8 +484,14 @@ export default function DesignFormPage() {
     );
   };
 
-  const linkedParts = parts.filter((part) => linkedPartIds.includes(part.id));
-  const linkedAssemblies = assemblies.filter((assembly) => linkedAssemblyIds.includes(assembly.id));
+  const linkedParts = linkedTree.flatMap((assembly) =>
+    assembly.parts.map((part) => ({ id: part.id, partNumber: part.number, name: part.name })),
+  );
+  const linkedAssemblies = linkedTree.map((assembly) => ({
+    id: assembly.id,
+    number: assembly.number,
+    name: assembly.name,
+  }));
 
   return (
     <PageLayout
@@ -536,10 +551,18 @@ export default function DesignFormPage() {
               'Design Information',
               'Identification, project, domain and classification',
               <div className="form-grid">
-                <div className="form-field">
-                  <span className="form-label">Design ID</span>
-                  <span className="form-static">{formId}</span>
-                </div>
+                <Input
+                  id="design-id"
+                  label="Design ID"
+                  value={formId}
+                  hint={errors.formId || 'Generated by default. Change it before saving if needed.'}
+                  aria-invalid={Boolean(errors.formId)}
+                  disabled={Boolean(editing)}
+                  onChange={(event) => {
+                    setFormId(event.target.value);
+                    setErrors((previous) => ({ ...previous, formId: '' }));
+                  }}
+                />
                 <Select
                   id="design-project"
                   label="Project"
@@ -647,12 +670,15 @@ export default function DesignFormPage() {
                   hint="Filled from the project. Change it only if this design item differs."
                   onChange={(event) => setField('priority', event.target.value)}
                 />
-                <Select
+                <EditableStatusField
                   id="design-status"
                   label="Design Status"
-                  options={DESIGN_STATUSES.map((status) => ({ value: status, label: status }))}
                   value={form.status}
-                  onChange={(event) => setField('status', event.target.value)}
+                  options={statusChoices}
+                  protectedStatuses={['Approved', 'Released', 'Superseded']}
+                  onAdd={addStatus}
+                  onChange={(next) => setField('status', next)}
+                  hint="Pick a working status or add a new one. Approved, Released and Superseded are set by the review and release workflow."
                 />
                 <Select
                   id="design-revision"
@@ -803,53 +829,17 @@ export default function DesignFormPage() {
               'Linked Records & CAD Reference',
               'Connect parts, assemblies and the CAD reference held in Drawing & CAD Management',
               <div className="form-grid">
-                <div className="form-field">
-                  <label className="form-label" htmlFor="design-linked-parts">
-                    Linked Part IDs
-                  </label>
-                  <select
-                    id="design-linked-parts"
-                    className="form-select mech-multi"
-                    multiple
-                    size={5}
-                    value={linkedPartIds}
-                    onChange={(event) =>
-                      setLinkedPartIds([...event.target.selectedOptions].map((option) => option.value))
-                    }
-                  >
-                    {parts.map((part) => (
-                      <option key={part.id} value={part.id}>
-                        {part.partNumber} · {part.name}
-                      </option>
-                    ))}
-                  </select>
-                  <span className="form-hint">Ctrl/Cmd-click to select multiple parts.</span>
-                </div>
-                <div className="form-field">
-                  <label className="form-label" htmlFor="design-linked-assemblies">
-                    Linked Assembly IDs
-                  </label>
-                  <select
-                    id="design-linked-assemblies"
-                    className="form-select mech-multi"
-                    multiple
-                    size={5}
-                    value={linkedAssemblyIds}
-                    onChange={(event) =>
-                      setLinkedAssemblyIds(
-                        [...event.target.selectedOptions].map((option) => option.value),
-                      )
-                    }
-                  >
-                    {assemblies.map((assembly) => (
-                      <option key={assembly.id} value={assembly.id}>
-                        {assembly.number} · {assembly.name}
-                      </option>
-                    ))}
-                  </select>
-                  <span className="form-hint">Ctrl/Cmd-click to select multiple assemblies.</span>
-                </div>
                 <div className="form-grid-full">
+                  <DesignLinkedRecords
+                    tree={linkedTree}
+                    setTree={setLinkedTree}
+                    parts={parts}
+                    assemblies={assemblies}
+                    designId={formId}
+                    uploadedBy={form.engineer}
+                  />
+                </div>
+                <div className="form-grid-full dlr-cad">
                   <Input
                     id="design-cad-ref"
                     label="CAD Reference (reference only)"

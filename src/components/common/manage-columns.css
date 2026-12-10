@@ -1,5 +1,15 @@
 /* Manage Columns — toolbar control and dropdown shared by every ERP table. */
 
+/* Anchor inside the list toolbar, between Export and the record count. */
+.toolbar-columns-slot {
+  display: inline-flex;
+  align-items: center;
+}
+
+.toolbar-columns-slot:empty {
+  display: none;
+}
+
 .mc-bar {
   display: flex;
   justify-content: flex-end;

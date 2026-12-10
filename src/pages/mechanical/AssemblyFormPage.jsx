@@ -25,6 +25,8 @@ import {
   Textarea,
 } from '../../components/common';
 import CollapsibleFormSection, { useRevealInvalidField } from '../../components/common/CollapsibleFormSection';
+import EditableStatusField from '../../components/common/EditableStatusField';
+import { useStatusOptionSet } from '../../services/statusOptionStore';
 import DraftStatusBar from '../../components/drafts/DraftStatusBar';
 import useAutoSaveDraft from '../../hooks/useAutoSaveDraft';
 import { useMechanical } from '../../context/MechanicalContext';
@@ -100,6 +102,7 @@ export default function AssemblyFormPage() {
   const [errors, setErrors] = useState({});
   useRevealInvalidField(errors);
   const [banner, setBanner] = useState(null);
+  const { options: statusChoices, add: addStatus } = useStatusOptionSet('mechanical-design', ASSEMBLY_STATUSES);
   const draft = useAutoSaveDraft({
     moduleKey: 'mechanical-design',
     formKey: 'assembly-create',
@@ -381,12 +384,15 @@ export default function AssemblyFormPage() {
                   aria-invalid={Boolean(errors.owner)}
                   onChange={(event) => setField('owner', event.target.value)}
                 />
-                <Select
+                <EditableStatusField
                   id="assembly-status"
                   label="Status"
-                  options={ASSEMBLY_STATUSES.map((status) => ({ value: status, label: status }))}
                   value={form.status}
-                  onChange={(event) => setField('status', event.target.value)}
+                  options={statusChoices}
+                  protectedStatuses={['Approved', 'Released', 'Superseded']}
+                  onAdd={addStatus}
+                  onChange={(next) => setField('status', next)}
+                  hint="Pick a working status or add a new one. Approved, Released and Superseded are set by the review and release workflow."
                 />
                 <Select
                   id="assembly-revision"

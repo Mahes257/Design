@@ -98,11 +98,17 @@ export function EnquiryRequestProvider({ children }) {
         previous.map((record) => (record.id === id ? hydrateRequest(updater(record)) : record)),
       );
 
-    const addRequest = (form, { submit = false, by = 'Design Admin' } = {}) => {
+    const addRequest = (form, { submit = false, by = 'Design Admin', id: requestedId = '' } = {}) => {
       const errors = validateRequestForm(form, submit ? 'full' : 'draft');
       if (Object.keys(errors).length > 0) return { error: 'Complete the required fields.', errors };
 
-      const id = nextRequestId(requests);
+      const id = String(requestedId || '').trim() || nextRequestId(requests);
+      if (requests.some((row) => String(row.id).toLowerCase() === id.toLowerCase())) {
+        return {
+          error: 'This request ID already exists. Enter a different number.',
+          errors: { formId: 'This request ID already exists. Enter a different number.' },
+        };
+      }
       const now = stamp();
       const status = submit ? 'Submitted' : 'Draft';
       const base = hydrateRequest({
